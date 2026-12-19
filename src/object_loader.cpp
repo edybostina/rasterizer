@@ -116,8 +116,12 @@ Mesh load_mesh(const std::string &obj) {
   if (triangle_points.empty())
     throw std::runtime_error("No triangles in mesh file: " + obj);
 
+  float radius = 0;
+  for (const vector3 &p : triangle_points)
+    radius = std::max(radius, p.magnitude());
+
   return {std::move(triangle_points), std::move(triangle_normals),
-          std::move(triangle_uvs), !all_uvs.empty()};
+          std::move(triangle_uvs), !all_uvs.empty(), radius};
 }
 
 std::shared_ptr<const Mesh> AssetCache::mesh(const std::string &path) {

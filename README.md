@@ -14,6 +14,7 @@ This project is inspired by [Sebastian Lague's 3D Rasterizer](https://www.youtub
 essing**: Efficient rendering using multiple threads.
 - **Object loading**: Load `.obj` files with texture and normal data.
 - **Texture mapping**: Apply textures to 3D models.
+- **Lighting**: Blinn-Phong with sky and ground ambient, and shadow mapping.
 - **Custom math library**: Includes vector operations and transformations.
 
 ## Requirements

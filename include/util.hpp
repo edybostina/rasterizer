@@ -60,15 +60,17 @@ public:
     }
 };
 
+// Unit vector towards the sun: above, to the right and on the camera's side of
+// the default view. Shading and shadows both use it.
+inline const vector3 default_sun = vector3(0.4f, 0.8f, -0.45f).normalize();
+
 // ==================== Shader Class ====================
 class Shader
 {
 public:
     std::shared_ptr<const Texture> texture; // may be shared between shaders
     vector3 base_color = vector3(255, 255, 255); // used without a texture
-    // Unit vector towards the sun: above, to the right and on the camera's side
-    // of the default view
-    vector3 directional_light = vector3(0.4f, 0.8f, -0.45f).normalize();
+    vector3 directional_light = default_sun;
     float specular = 0.0f;   // strength of the highlight, 0 (matte) to 1
     int shininess = 32;      // higher gives a smaller, sharper highlight
     bool has_texture = false;
@@ -78,7 +80,9 @@ public:
 
     // Hemisphere ambient, Lambert diffuse and Blinn-Phong specular. to_camera
     // points from the surface to the camera. Neither vector needs unit length.
-    inline uint32_t get_colour(const vector2 &uv, vector3 normal, const vector3 &to_camera) const
+    // sunlit is the share of direct sunlight that is not blocked, 0 to 1.
+    inline uint32_t get_colour(const vector2 &uv, vector3 normal, const vector3 &to_camera,
+                               float sunlit = 1.0f) const
     {
         normal = normal.normalize();
         const vector3 albedo = has_texture ? texture->get_color(uv.getX(), uv.getY()) : base_color;
@@ -95,7 +99,7 @@ public:
         const vector3 ambient = ground.lerp(sky, normal.getY() * 0.5f + 0.5f);
 
         const vector3 sun(1.0f, 0.93f, 0.82f);
-        const float diffuse = std::max(0.0f, normal.dot(directional_light));
+        const float diffuse = std::max(0.0f, normal.dot(directional_light)) * sunlit;
         const vector3 light = ambient + sun * diffuse;
 
         // No highlight on surfaces that face away from the sun
@@ -103,7 +107,7 @@ public:
         if (diffuse > 0.0f && specular > 0.0f)
         {
             const vector3 halfway = (directional_light + to_camera.normalize()).normalize();
-            highlight = specular * power(std::max(0.0f, normal.dot(halfway)), shininess);
+            highlight = sunlit * specular * power(std::max(0.0f, normal.dot(halfway)), shininess);
         }
 
         auto encode = [](float linear) {
@@ -191,6 +195,7 @@ struct Mesh
     std::vector<vector3> normals;
     std::vector<vector2> texture_coords;
     bool has_texture_coords = false; // the file had some
+    float radius = 0; // distance of the furthest point from the origin
 };
 
 // =| Model Class =|

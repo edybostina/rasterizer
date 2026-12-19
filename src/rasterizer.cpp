@@ -94,7 +94,8 @@ PixelRect bounds_within(const RenderVertex *v, const PixelRect &limit) {
 }
 
 void render_tile(const PixelRect &tile,
-                 const std::vector<TriangleRef> &triangles, Image &image) {
+                 const std::vector<TriangleRef> &triangles, Image &image,
+                 const Shadows &shadows) {
   for (const TriangleRef &triangle : triangles) {
     const RenderVertex &v0 = triangle.vertices[0];
     const RenderVertex &v1 = triangle.vertices[1];
@@ -151,8 +152,15 @@ void render_tile(const PixelRect &tile,
                  v2.to_camera * (v2.inv_z * b2)) *
                 z;
 
+            // Surfaces facing away from the sun get none of it anyway
+            float sunlit = 1.0f;
+            const vector3 &sun = triangle.shader->directional_light;
+            if (shadows.map && normal.dot(sun) > 0)
+              sunlit = shadows.map->visibility(
+                  shadows.camera_position - to_camera, normal);
+
             image.pixels[pixel_idx] =
-                triangle.shader->get_colour(uv, normal, to_camera);
+                triangle.shader->get_colour(uv, normal, to_camera, sunlit);
           }
         }
       }
@@ -163,7 +171,8 @@ void render_tile(const PixelRect &tile,
 } // namespace
 
 void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool,
-                  std::optional<uint32_t> clear_colour) {
+                  std::optional<uint32_t> clear_colour,
+                  const Shadows &shadows) {
   const int TILE_SIZE = 64;
   int tiles_x = (image.width + TILE_SIZE - 1) / TILE_SIZE;
   int tiles_y = (image.height + TILE_SIZE - 1) / TILE_SIZE;
@@ -194,7 +203,7 @@ void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool,
                             std::min(sy + TILE_SIZE, image.height)};
     if (clear_colour)
       image.clear(tile.x0, tile.y0, tile.x1, tile.y1, *clear_colour);
-    render_tile(tile, bins[tile_idx], image);
+    render_tile(tile, bins[tile_idx], image, shadows);
   });
 }
 
@@ -301,14 +310,18 @@ void render_frame(const Scene &scene, Image &image, FrameBuffers &buffers,
   };
 
   const auto start = Clock::now();
+  buffers.shadows.build(scene, default_sun, pool);
+  const auto shadowed = Clock::now();
   buffers.models.resize(scene.models.size());
   for (size_t i = 0; i < scene.models.size(); ++i)
     process_model(scene.models[i], scene.camera, image.width, image.height,
                   buffers.models[i]);
   const auto processed = Clock::now();
 
-  render_tiles(buffers, image, pool, SKY_COLOUR);
+  render_tiles(buffers, image, pool, SKY_COLOUR,
+               {&buffers.shadows, scene.camera.transform.position});
 
   if (times)
-    *times = {ms(start, processed), ms(processed, Clock::now())};
+    *times = {ms(start, shadowed), ms(shadowed, processed),
+              ms(processed, Clock::now())};
 }

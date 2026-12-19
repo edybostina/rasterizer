@@ -126,6 +126,7 @@ add_library(rasterizer_core STATIC
     src/rasterizer.cpp
     src/thread_pool.cpp
     src/scene_loader.cpp
+    src/shadow_map.cpp
 )
 target_include_directories(rasterizer_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(rasterizer_core PUBLIC Threads::Threads)
@@ -158,6 +159,7 @@ if(BUILD_TESTING)
         tests/test_assets.cpp
         tests/test_scene.cpp
         tests/test_lighting.cpp
+        tests/test_shadow.cpp
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
     add_test(NAME unit_tests COMMAND unit_tests

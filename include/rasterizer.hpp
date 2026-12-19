@@ -3,6 +3,7 @@
 #include "image_creator.hpp"
 #include "math.hpp"
 #include "object_loader.hpp"
+#include "shadow_map.hpp"
 #include "thread_pool.hpp"
 #include "util.hpp"
 #include <algorithm>
@@ -42,15 +43,23 @@ struct TriangleRef {
 struct FrameBuffers {
     std::vector<ModelData> models;
     std::vector<std::vector<TriangleRef>> bins; // one per tile
+    ShadowMap shadows;
 };
 
 vector3 world_to_screen(const vector3 &point, const Transform &transform, const Camera &cam,
                         int width, int height);
 
+// What render_tiles needs to test pixels against a shadow map
+struct Shadows {
+    const ShadowMap *map = nullptr; // no shadows without one
+    vector3 camera_position;        // in world space
+};
+
 // Draws buffers.models into the image. If a clear colour is given, each tile is
 // first reset to it, on the thread that goes on to draw the tile.
 void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool,
-                  std::optional<uint32_t> clear_colour = std::nullopt);
+                  std::optional<uint32_t> clear_colour = std::nullopt,
+                  const Shadows &shadows = {});
 
 vector3 vertex_to_view(const vector3 &p, const Transform &transform, const Camera &cam);
 vector3 view_to_world(const vector3 &p_view, const Camera &cam);
@@ -72,6 +81,7 @@ void process_model(const Model &model, const Camera &cam, int width, int height,
 
 // Time spent in each stage of render_frame, in milliseconds
 struct FrameTimes {
+  double shadow = 0;  // drawing the shadow map
   double process = 0; // process_model, over all models
   double render = 0;  // render_tiles, which also clears the image
 };

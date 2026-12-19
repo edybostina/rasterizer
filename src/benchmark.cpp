@@ -26,7 +26,7 @@ void run_benchmark(const Scene &scene, int width, int height, int frames,
   for (int i = 0; i < warmup_frames; ++i)
     render_frame(scene, image, buffers, pool);
 
-  std::vector<double> total, process, render, other;
+  std::vector<double> total, shadow, process, render, other;
   for (int i = 0; i < frames; ++i) {
     FrameTimes times;
     const auto start = std::chrono::steady_clock::now();
@@ -35,9 +35,10 @@ void run_benchmark(const Scene &scene, int width, int height, int frames,
         std::chrono::steady_clock::now() - start;
 
     total.push_back(frame.count());
+    shadow.push_back(times.shadow);
     process.push_back(times.process);
     render.push_back(times.render);
-    other.push_back(frame.count() - times.process - times.render);
+    other.push_back(frame.count() - times.shadow - times.process - times.render);
   }
 
   size_t triangles = 0;
@@ -48,6 +49,7 @@ void run_benchmark(const Scene &scene, int width, int height, int frames,
               width, height, triangles, pool.size(), frames, warmup_frames);
   std::printf("%-14s %9s %9s %9s\n", "ms per frame", "median", "min", "max");
   print_row("total", total);
+  print_row("shadow_map", shadow);
   print_row("process_model", process);
   print_row("render_tiles", render);
   print_row("other", other);
