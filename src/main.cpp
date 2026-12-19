@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "benchmark.hpp"
 #include "rasterizer.hpp"
 #include <cstdlib>
 #include <exception>
@@ -8,21 +9,22 @@
 namespace {
 
 const int max_side = 16384;
+const int max_frames = 1000000;
 
 int usage(const char *program) {
   std::cerr << "Usage: " << program
             << " [--scene main|rotation|tile] [--width N] [--height N]\n"
-               "       [--headless --out <file.bmp>]\n";
+               "       [--headless --out <file.bmp> | --bench N]\n";
   return EXIT_FAILURE;
 }
 
-// Accepts a whole number from 1 to max_side and nothing else
-bool parse_size(const std::string &text, int &size) {
-  if (text.empty() || text.size() > 5 ||
+// Accepts a whole number from 1 to limit and nothing else
+bool parse_number(const std::string &text, int limit, int &number) {
+  if (text.empty() || text.size() > 7 ||
       text.find_first_not_of("0123456789") != std::string::npos)
     return false;
-  size = std::stoi(text);
-  return size >= 1 && size <= max_side;
+  number = std::stoi(text);
+  return number >= 1 && number <= limit;
 }
 
 } // namespace
@@ -33,6 +35,7 @@ int main(int argc, char **argv) {
   std::string scene_name;
   int width = 1920;
   int height = 1080;
+  int bench_frames = 0; // 0 means no benchmark
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -48,20 +51,23 @@ int main(int argc, char **argv) {
       out = value;
     else if (arg == "--scene")
       scene_name = value;
-    else if (arg == "--width" && parse_size(value, width))
+    else if (arg == "--width" && parse_number(value, max_side, width))
       continue;
-    else if (arg == "--height" && parse_size(value, height))
+    else if (arg == "--height" && parse_number(value, max_side, height))
+      continue;
+    else if (arg == "--bench" && parse_number(value, max_frames, bench_frames))
       continue;
     else
       return usage(argv[0]);
   }
-  // --headless and --out only make sense together
-  if (headless == out.empty())
+  // --bench never opens a window and writes no image. Otherwise --headless
+  // and --out only make sense together.
+  if (bench_frames ? !out.empty() : headless == out.empty())
     return usage(argv[0]);
 
-  // Without --scene, the window shows the tiles and headless the main scene
+  // Without --scene, the window shows the tiles, otherwise the main scene
   if (scene_name.empty())
-    scene_name = headless ? "main" : "tile";
+    scene_name = headless || bench_frames ? "main" : "tile";
 
   Scene (*create_scene)() = nullptr;
   if (scene_name == "main")
@@ -74,6 +80,10 @@ int main(int argc, char **argv) {
     return usage(argv[0]);
 
   try {
+    if (bench_frames) {
+      run_benchmark(create_scene(), width, height, bench_frames);
+      return EXIT_SUCCESS;
+    }
     if (!headless)
       return real_time_render(create_scene(), width, height) ? EXIT_SUCCESS
                                                              : EXIT_FAILURE;

@@ -63,7 +63,12 @@ Render one frame of the main scene to a file, without opening a window:
 ./build/bin/app --headless --out frame.bmp
 ```
 
-Both modes accept `--scene main|rotation|tile`, `--width N` and `--height N`. The default size is 1920x1080. Without `--scene`, the window shows `tile` and headless renders `main`:
+Time the renderer over N frames with a fixed camera, without a window:
+```bash
+./build/bin/app --bench 200
+```
+
+All modes accept `--scene main|rotation|tile`, `--width N` and `--height N`. The default size is 1920x1080. Without `--scene`, the window shows `tile`, and headless and benchmark runs use `main`:
 ```bash
 ./build/bin/app --headless --out small.bmp --scene tile --width 640 --height 360
 ```

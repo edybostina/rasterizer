@@ -1,5 +1,6 @@
 #include "rasterizer.hpp"
 #include <atomic>
+#include <chrono>
 #include <iostream>
 #include <mutex>
 
@@ -334,14 +335,26 @@ Scene create_tile_scene() {
   return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
 }
 
-void render_frame(const Scene &scene, Image &image) {
+void render_frame(const Scene &scene, Image &image, FrameTimes *times) {
+  using Clock = std::chrono::steady_clock;
+  auto ms = [](Clock::time_point from, Clock::time_point to) {
+    return std::chrono::duration<double, std::milli>(to - from).count();
+  };
+
+  const auto start = Clock::now();
   image.clearDepth();
   image.clearPixels(SKY_COLOUR);
+  const auto cleared = Clock::now();
 
   std::vector<ModelData> processed_models;
   for (const auto &m : scene.models)
     processed_models.push_back(
         process_model(m, scene.camera, image.width, image.height));
+  const auto processed = Clock::now();
 
   render_tiles(processed_models, image);
+
+  if (times)
+    *times = {ms(start, cleared), ms(cleared, processed),
+              ms(processed, Clock::now())};
 }

@@ -53,5 +53,14 @@ Scene create_main_scene();
 Scene create_rotation_scene();
 Scene create_tile_scene();
 
-// Clears the image and draws the scene into it
-void render_frame(const Scene &scene, Image &image);
+// Time spent in each stage of render_frame, in milliseconds
+struct FrameTimes {
+  double clear = 0;
+  double process = 0; // process_model, over all models
+  double render = 0;  // render_tiles
+};
+
+// Clears the image and draws the scene into it. If times is given, it is
+// filled in with the time each stage took.
+void render_frame(const Scene &scene, Image &image,
+                  FrameTimes *times = nullptr);

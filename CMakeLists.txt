@@ -124,15 +124,13 @@ endif()
 add_executable(app
     src/main.cpp
     src/app.cpp
+    src/benchmark.cpp
 )
 target_include_directories(app PRIVATE ${SDL2_INCLUDE_DIRS})
 target_link_libraries(app PRIVATE rasterizer_core ${SDL2_LIBRARIES})
 if(APPLE)
     target_link_libraries(app PRIVATE "-framework CoreFoundation")
 endif()
-
-add_executable(bench bench.cpp)
-target_link_libraries(bench PRIVATE rasterizer_core)
 
 # Unit tests: run with ctest. Turn off with -DBUILD_TESTING=OFF
 include(CTest)
