@@ -4,12 +4,14 @@ This project is a real-time 3D rasterizer implemented in C++. It uses SDL2 for r
 
 This project is inspired by [Sebastian Lague's 3D Rasterizer](https://www.youtube.com/watch?v=yyJ-hdISgnw) and is designed to be a learning tool for understanding 3D graphics programming.
 
-![Screenshot](https://github.com/edybostina/rasterizer/releases/download/media/photo.png)
-![Demo](https://github.com/edybostina/rasterizer/releases/download/media/output.gif)
+<img width="1599" height="923" alt="photo" src="https://github.com/user-attachments/assets/22b94743-1e6a-444a-8ff7-afcb46c59da6" />
+<img width="1080" height="720" alt="output" src="https://github.com/user-attachments/assets/3c231c71-8600-4943-9354-53da3601aaea" />
+
 
 ## Features
 - **Real-time rendering**: Render 3D scenes interactively using SDL2.
-- **Multithreaded processing**: Efficient rendering using multiple threads.
+- **Multithreaded proc
+essing**: Efficient rendering using multiple threads.
 - **Object loading**: Load `.obj` files with texture and normal data.
 - **Texture mapping**: Apply textures to 3D models.
 - **Custom math library**: Includes vector operations and transformations.
