@@ -134,6 +134,19 @@ endif()
 add_executable(bench bench.cpp)
 target_link_libraries(bench PRIVATE rasterizer_core)
 
+# Unit tests: run with ctest. Turn off with -DBUILD_TESTING=OFF
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(unit_tests
+        tests/main.cpp
+        tests/test_vector.cpp
+        tests/test_transform.cpp
+        tests/test_projection.cpp
+    )
+    target_link_libraries(unit_tests PRIVATE rasterizer_core)
+    add_test(NAME unit_tests COMMAND unit_tests)
+endif()
+
 # Installation rules
 install(TARGETS app
     RUNTIME DESTINATION bin

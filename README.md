@@ -40,6 +40,13 @@ essing**: Efficient rendering using multiple threads.
     ./build.sh Debug    # Debug build
     ```
 
+## Tests
+After building, run the unit tests with:
+```bash
+ctest --test-dir build --output-on-failure
+```
+They use [doctest](https://github.com/doctest/doctest) (MIT), vendored in `tests/third_party/`.
+
 ## Usage
 Run the application from the repository root (models and textures are loaded by relative path):
 ```bash

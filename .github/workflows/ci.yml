@@ -38,6 +38,9 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
 
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+
       - name: Render a frame headless
         run: |
           ./build/bin/app --headless --out frame.bmp
