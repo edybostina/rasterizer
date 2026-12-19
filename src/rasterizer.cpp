@@ -5,8 +5,11 @@
 
 const int WIDTH = 1920;
 const int HEIGHT = 1080;
-const float cam_speed = 0.5f;
-const float mouse_sensitivity = 0.001f;
+const float cam_speed = 30.0f;          // units per second
+const float spin_speed = 60.0f;         // degrees per second
+const float mouse_sensitivity = 0.001f; // radians per count of mouse motion
+// Longest time step, so that a stall does not turn into a huge jump
+const float max_frame_time = 0.1f; // seconds
 const int NUM_THREADS = std::thread::hardware_concurrency();
 
 vector3 world_to_screen(const vector3 &point, const Transform &transform,
@@ -326,7 +329,15 @@ void real_time_render() {
   SDL_Event e;
   uint32_t sky_color = (255u << 24) | (135 << 16) | (206 << 8) | 235;
 
+  Uint64 last_counter = SDL_GetPerformanceCounter();
+
   while (running) {
+    const Uint64 counter = SDL_GetPerformanceCounter();
+    const float elapsed = static_cast<float>(counter - last_counter) /
+                          static_cast<float>(SDL_GetPerformanceFrequency());
+    const float delta_time = std::min(elapsed, max_frame_time);
+    last_counter = counter;
+
     image.clearDepth();
     image.clearPixels(sky_color);
 
@@ -368,7 +379,8 @@ void real_time_render() {
 
     if (move_dir.magnitude() > 0)
       scene.camera.transform.position =
-          scene.camera.transform.position + move_dir.normalize() * cam_speed;
+          scene.camera.transform.position +
+          move_dir.normalize() * (cam_speed * delta_time);
 
     std::vector<ModelData> processed_models;
     for (auto &m : scene.models)
@@ -378,7 +390,7 @@ void real_time_render() {
 
     if (scene.spinning_model >= 0)
       scene.models[scene.spinning_model].transform.rotate(
-          degrees_to_radians(1.0f), 0, 0);
+          degrees_to_radians(spin_speed * delta_time), 0, 0);
 
     SDL_UpdateTexture(texture, nullptr, image.pixels.data(),
                       WIDTH * sizeof(uint32_t));
