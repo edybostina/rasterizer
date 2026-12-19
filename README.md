@@ -16,6 +16,7 @@ This project is inspired by [Sebastian Lague's 3D Rasterizer](https://www.youtub
 
 ## Requirements
 - C++17 or later
+- CMake 3.15 or later
 - SDL2 library
 
 ## Installation
@@ -26,23 +27,27 @@ This project is inspired by [Sebastian Lague's 3D Rasterizer](https://www.youtub
     ```
 2. Install SDL2:
     ```bash
-    brew install sdl2
+    brew install sdl2                  # macOS
+    sudo apt-get install libsdl2-dev   # Ubuntu
+    sudo dnf install SDL2-devel        # Fedora
+    sudo pacman -S sdl2                # Arch
     ```
 3. Build the project:
     ```bash
-    make
+    ./build.sh          # Release build (default)
+    ./build.sh Debug    # Debug build
     ```
 
 ## Usage
-Run the application:
+Run the application from the repository root (models and textures are loaded by relative path):
 ```bash
-./bin/app
+./build/bin/app
 ```
 
 ## File Structure
 - **`include/`**: Contains header files for core functionality.
-- **`main/`**: Entry point of the application.
-- **`bin/`**: Compiled binary output.
+- **`src/`**: Source files, including the entry point (`main.cpp`).
+- **`build/`**: CMake build output; the binary is in `build/bin/`.
 - **`objects/`**: Example `.obj` files for rendering.
 - **`textures/`**: Texture files for models.
 

@@ -25,7 +25,11 @@ if(NOT SDL2_FOUND)
     # Try using pkg-config as fallback
     find_package(PkgConfig)
     if(PkgConfig_FOUND)
-        pkg_check_modules(SDL2 QUIET sdl2)
+        pkg_check_modules(SDL2 QUIET IMPORTED_TARGET sdl2)
+        if(SDL2_FOUND)
+            # The imported target keeps the library's full path
+            set(SDL2_LIBRARIES PkgConfig::SDL2)
+        endif()
     endif()
     
     # Manual search as last resort
@@ -81,6 +85,15 @@ if(NOT SDL2_FOUND)
                         "  Fedora:  sudo dnf install SDL2-devel\n"
                         "  Arch:    sudo pacman -S sdl2")
 endif()
+
+# Sources use <SDL2/SDL.h>, so the parent of the SDL2 header dir is needed too
+foreach(dir IN LISTS SDL2_INCLUDE_DIRS)
+    if(dir MATCHES "/SDL2$")
+        get_filename_component(parent "${dir}" DIRECTORY)
+        list(APPEND SDL2_INCLUDE_DIRS "${parent}")
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES SDL2_INCLUDE_DIRS)
 
 # Print SDL2 configuration
 message(STATUS "SDL2 found:")

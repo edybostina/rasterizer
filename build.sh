@@ -4,6 +4,9 @@
 
 set -e  # Exit on error
 
+# Run from the project root, wherever the script is called from
+cd "$(dirname "$0")"
+
 BUILD_DIR="build"
 BUILD_TYPE="${1:-Release}"
 
