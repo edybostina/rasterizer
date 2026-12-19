@@ -80,16 +80,18 @@ int main(int argc, char **argv) {
     return usage(argv[0]);
 
   try {
+    ThreadPool pool; // the render threads, shared by every frame
     if (bench_frames) {
-      run_benchmark(create_scene(), width, height, bench_frames);
+      run_benchmark(create_scene(), width, height, bench_frames, pool);
       return EXIT_SUCCESS;
     }
     if (!headless)
-      return real_time_render(create_scene(), width, height) ? EXIT_SUCCESS
-                                                             : EXIT_FAILURE;
+      return real_time_render(create_scene(), width, height, pool)
+                 ? EXIT_SUCCESS
+                 : EXIT_FAILURE;
 
     Image image(width, height);
-    render_frame(create_scene(), image);
+    render_frame(create_scene(), image, pool);
     write_image_to_file(image, out);
     return EXIT_SUCCESS;
   } catch (const std::exception &e) {

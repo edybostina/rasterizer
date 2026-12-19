@@ -19,16 +19,17 @@ void print_row(const char *name, std::vector<double> ms) {
 
 } // namespace
 
-void run_benchmark(const Scene &scene, int width, int height, int frames) {
+void run_benchmark(const Scene &scene, int width, int height, int frames,
+                   ThreadPool &pool) {
   Image image(width, height);
   for (int i = 0; i < warmup_frames; ++i)
-    render_frame(scene, image);
+    render_frame(scene, image, pool);
 
   std::vector<double> total, clear, process, render, other;
   for (int i = 0; i < frames; ++i) {
     FrameTimes times;
     const auto start = std::chrono::steady_clock::now();
-    render_frame(scene, image, &times);
+    render_frame(scene, image, pool, &times);
     const std::chrono::duration<double, std::milli> frame =
         std::chrono::steady_clock::now() - start;
 
@@ -45,7 +46,7 @@ void run_benchmark(const Scene &scene, int width, int height, int frames) {
     triangles += m.points.size() / 3;
 
   std::printf("%dx%d, %zu triangles, %d threads, %d frames (+%d warm-up)\n",
-              width, height, triangles, NUM_THREADS, frames, warmup_frames);
+              width, height, triangles, pool.size(), frames, warmup_frames);
   std::printf("%-14s %9s %9s %9s\n", "ms per frame", "median", "min", "max");
   print_row("total", total);
   print_row("clear", clear);

@@ -113,6 +113,7 @@ add_library(rasterizer_core STATIC
     src/image_creator.cpp
     src/util.cpp
     src/rasterizer.cpp
+    src/thread_pool.cpp
 )
 target_include_directories(rasterizer_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(rasterizer_core PUBLIC Threads::Threads)
@@ -140,6 +141,7 @@ if(BUILD_TESTING)
         tests/test_vector.cpp
         tests/test_transform.cpp
         tests/test_projection.cpp
+        tests/test_thread_pool.cpp
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
     add_test(NAME unit_tests COMMAND unit_tests)

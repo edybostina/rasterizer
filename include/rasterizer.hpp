@@ -3,6 +3,7 @@
 #include "image_creator.hpp"
 #include "math.hpp"
 #include "object_loader.hpp"
+#include "thread_pool.hpp"
 #include "util.hpp"
 #include <algorithm>
 #include <fstream>
@@ -13,7 +14,6 @@
 #include <vector>
 
 extern const uint32_t SKY_COLOUR;
-extern const int NUM_THREADS;
 
 // Pre-transformed vertex for the rasterizer
 struct RenderVertex {
@@ -32,7 +32,8 @@ struct ModelData {
 vector3 world_to_screen(const vector3 &point, const Transform &transform, const Camera &cam,
                         int width, int height);
 
-void render_tiles(std::vector<ModelData> &models, Image &image);
+void render_tiles(std::vector<ModelData> &models, Image &image,
+                  ThreadPool &pool);
 
 vector3 vertex_to_view(const vector3 &p, const Transform &transform, const Camera &cam);
 vector3 view_to_world(const vector3 &p_view, const Camera &cam);
@@ -62,5 +63,5 @@ struct FrameTimes {
 
 // Clears the image and draws the scene into it. If times is given, it is
 // filled in with the time each stage took.
-void render_frame(const Scene &scene, Image &image,
+void render_frame(const Scene &scene, Image &image, ThreadPool &pool,
                   FrameTimes *times = nullptr);

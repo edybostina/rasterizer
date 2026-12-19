@@ -1,13 +1,8 @@
 #include "rasterizer.hpp"
-#include <atomic>
 #include <chrono>
 #include <iostream>
-#include <mutex>
 
 const uint32_t SKY_COLOUR = 0xFF87CEEB; // ARGB
-// hardware_concurrency() returns 0 if unknown, which would render nothing
-const int NUM_THREADS =
-    static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
 
 vector3 world_to_screen(const vector3 &point, const Transform &transform,
                         const Camera &cam, int width, int height) {
@@ -150,32 +145,21 @@ void render_tile(int start_x, int start_y, int end_x, int end_y,
   }
 }
 
-void render_tiles(std::vector<ModelData> &models, Image &image) {
+void render_tiles(std::vector<ModelData> &models, Image &image,
+                  ThreadPool &pool) {
   const int TILE_SIZE = 64;
   int tiles_x = (image.width + TILE_SIZE - 1) / TILE_SIZE;
   int tiles_y = (image.height + TILE_SIZE - 1) / TILE_SIZE;
-  int total_tiles = tiles_x * tiles_y;
 
-  std::atomic<int> next_tile(0);
-  std::vector<std::thread> threads;
-
-  for (int t = 0; t < NUM_THREADS; ++t) {
-    threads.emplace_back([&]() {
-      int tile_idx;
-      while ((tile_idx = next_tile.fetch_add(1)) < total_tiles) {
-        int tx = tile_idx % tiles_x;
-        int ty = tile_idx / tiles_x;
-        int sx = tx * TILE_SIZE;
-        int sy = ty * TILE_SIZE;
-        int ex = std::min(sx + TILE_SIZE, image.width);
-        int ey = std::min(sy + TILE_SIZE, image.height);
-        render_tile(sx, sy, ex, ey, models, image);
-      }
-    });
-  }
-
-  for (auto &thread : threads)
-    thread.join();
+  pool.parallel_for(tiles_x * tiles_y, [&](int tile_idx) {
+    int tx = tile_idx % tiles_x;
+    int ty = tile_idx / tiles_x;
+    int sx = tx * TILE_SIZE;
+    int sy = ty * TILE_SIZE;
+    int ex = std::min(sx + TILE_SIZE, image.width);
+    int ey = std::min(sy + TILE_SIZE, image.height);
+    render_tile(sx, sy, ex, ey, models, image);
+  });
 }
 
 vector3 vertex_to_view(const vector3 &p, const Transform &transform,
@@ -335,7 +319,8 @@ Scene create_tile_scene() {
   return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
 }
 
-void render_frame(const Scene &scene, Image &image, FrameTimes *times) {
+void render_frame(const Scene &scene, Image &image, ThreadPool &pool,
+                  FrameTimes *times) {
   using Clock = std::chrono::steady_clock;
   auto ms = [](Clock::time_point from, Clock::time_point to) {
     return std::chrono::duration<double, std::milli>(to - from).count();
@@ -352,7 +337,7 @@ void render_frame(const Scene &scene, Image &image, FrameTimes *times) {
         process_model(m, scene.camera, image.width, image.height));
   const auto processed = Clock::now();
 
-  render_tiles(processed_models, image);
+  render_tiles(processed_models, image, pool);
 
   if (times)
     *times = {ms(start, cleared), ms(cleared, processed),
