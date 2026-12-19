@@ -17,42 +17,80 @@ Texture::Texture(const std::string &filename) : filename(filename) {
     throw std::runtime_error("Unsupported texture format: " + filename);
 }
 
+namespace {
+
+// Reads a little-endian integer of `bytes` bytes at the current position.
+uint32_t read_le(std::istream &in, int bytes) {
+  uint32_t value = 0;
+  for (int i = 0; i < bytes; ++i)
+    value |= static_cast<uint32_t>(in.get() & 0xFF) << (8 * i);
+  return value;
+}
+
+} // namespace
+
+// Loads 24 and 32 bit uncompressed BMPs. pixels[0] is the bottom-left corner.
 void Texture::from_bmp(const std::string &filename) {
   std::ifstream file(filename, std::ios::binary);
   if (!file)
     throw std::runtime_error("Failed to open: " + filename);
 
-  file.seekg(18);
-  int32_t w, h;
-  file.read(reinterpret_cast<char *>(&w), 4);
-  file.read(reinterpret_cast<char *>(&h), 4);
-  width = w;
-  height = h;
+  if (file.get() != 'B' || file.get() != 'M')
+    throw std::runtime_error("Not a BMP file: " + filename);
 
+  file.seekg(10);
+  const uint32_t data_offset = read_le(file, 4);
+  const uint32_t header_size = read_le(file, 4);
+  // The casts reinterpret the stored bits: both dimensions are signed in BMP.
+  const int32_t w = static_cast<int32_t>(read_le(file, 4));
+  const int32_t h = static_cast<int32_t>(read_le(file, 4));
   file.seekg(28);
-  uint16_t bpp;
-  file.read(reinterpret_cast<char *>(&bpp), 2);
-  bool hasAlpha = (bpp == 32);
+  const uint32_t bpp = read_le(file, 2);
+  const uint32_t compression = read_le(file, 4);
 
-  file.seekg(54);
+  if (!file || header_size < 40)
+    throw std::runtime_error("Invalid or unsupported BMP header: " + filename);
+
+  // A negative height means the rows are stored top-down.
+  const int32_t max_side = 16384;
+  if (w <= 0 || w > max_side || h == 0 || h < -max_side || h > max_side)
+    throw std::runtime_error("Unsupported BMP dimensions: " + filename);
+
+  if (bpp != 24 && bpp != 32)
+    throw std::runtime_error("Only 24 and 32 bit BMPs are supported: " +
+                             filename);
+
+  // 32 bit files are often stored as "bitfields" (3). That is only accepted
+  // with the channel masks matching the plain BGRA layout read below.
+  bool supported = (compression == 0);
+  if (compression == 3 && bpp == 32) {
+    file.seekg(54);
+    const uint32_t red = read_le(file, 4);
+    const uint32_t green = read_le(file, 4);
+    const uint32_t blue = read_le(file, 4);
+    supported = red == 0x00FF0000 && green == 0x0000FF00 && blue == 0x000000FF;
+  }
+  if (!supported)
+    throw std::runtime_error("Unsupported BMP compression: " + filename);
+
+  width = w;
+  height = h < 0 ? -h : h;
   pixels.resize(width * height);
 
-  int rowSize = ((bpp * width + 31) / 32) * 4;
-  int pixelSize = hasAlpha ? 4 : 3;
-  int padding = rowSize - (pixelSize * width);
+  const int pixel_size = bpp / 8;
+  const int padding = (4 - (width * pixel_size) % 4) % 4;
 
-  for (int y = 0; y < height; ++y) {
+  file.seekg(data_offset);
+  for (int row = 0; row < height; ++row) {
+    const int y = h < 0 ? height - 1 - row : row;
     for (int x = 0; x < width; ++x) {
-      unsigned char r, g, b, a = 255;
-      file.read(reinterpret_cast<char *>(&b), 1);
-      file.read(reinterpret_cast<char *>(&g), 1);
-      file.read(reinterpret_cast<char *>(&r), 1);
-      if (hasAlpha)
-        file.read(reinterpret_cast<char *>(&a), 1);
-      pixels[y * width + x] = vector3(r, g, b);
+      unsigned char bgra[4];
+      file.read(reinterpret_cast<char *>(bgra), pixel_size);
+      pixels[y * width + x] = vector3(bgra[2], bgra[1], bgra[0]);
     }
-    if (padding > 0)
-      file.ignore(padding);
+    file.ignore(padding);
+    if (!file)
+      throw std::runtime_error("Truncated BMP file: " + filename);
   }
 }
 
