@@ -24,7 +24,8 @@ Image render() {
   scene.camera = Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2)));
   Image image(width, height);
   ThreadPool pool;
-  render_frame(scene, image, pool);
+  FrameBuffers buffers;
+  render_frame(scene, image, buffers, pool);
   return image;
 }
 

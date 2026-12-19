@@ -69,12 +69,6 @@ struct Edge {
 
 namespace {
 
-// A triangle that may touch a tile
-struct TriangleRef {
-  const RenderVertex *vertices; // the first of its three
-  const Shader *shader;
-};
-
 // Pixels [x0, x1) x [y0, y1); empty if x0 >= x1 or y0 >= y1
 struct PixelRect {
   int x0, y0, x1, y1;
@@ -161,8 +155,7 @@ void render_tile(const PixelRect &tile,
 
 } // namespace
 
-void render_tiles(std::vector<ModelData> &models, Image &image,
-                  ThreadPool &pool) {
+void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool) {
   const int TILE_SIZE = 64;
   int tiles_x = (image.width + TILE_SIZE - 1) / TILE_SIZE;
   int tiles_y = (image.height + TILE_SIZE - 1) / TILE_SIZE;
@@ -170,8 +163,11 @@ void render_tiles(std::vector<ModelData> &models, Image &image,
 
   // Hand each tile only the triangles whose bounding box overlaps it, in
   // submission order, so that depth ties resolve the same way every time
-  std::vector<std::vector<TriangleRef>> bins(tiles_x * tiles_y);
-  for (const ModelData &model : models) {
+  auto &bins = buffers.bins;
+  bins.resize(tiles_x * tiles_y);
+  for (auto &bin : bins)
+    bin.clear(); // keeps the capacity
+  for (const ModelData &model : buffers.models) {
     for (size_t i = 0; i + 2 < model.vertices.size(); i += 3) {
       const TriangleRef triangle = {&model.vertices[i], model.shader.get()};
       const PixelRect box = bounds_within(triangle.vertices, screen);
@@ -208,9 +204,10 @@ ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2,
           v1.uv.lerp(v2.uv, t)};
 }
 
-ModelData process_model(const Model &model, const Camera &cam, int width,
-                        int height) {
-  ModelData data;
+void process_model(const Model &model, const Camera &cam, int width, int height,
+                   ModelData &data) {
+  const Mesh &mesh = *model.mesh;
+  data.vertices.clear(); // keeps the capacity
   data.shader = model.shader;
   data.transform = model.transform;
 
@@ -218,13 +215,13 @@ ModelData process_model(const Model &model, const Camera &cam, int width,
   float screen_height = tanf(cam.fov / 2.0f) * 2.0f;
   float pixels_per_unit = height / screen_height;
 
-  for (size_t i = 0; i + 2 < model.points.size(); i += 3) {
+  for (size_t i = 0; i + 2 < mesh.points.size(); i += 3) {
     ClipVertex v[3];
     for (int j = 0; j < 3; ++j) {
-      v[j].pos_view = vertex_to_view(model.points[i + j], model.transform, cam);
+      v[j].pos_view = vertex_to_view(mesh.points[i + j], model.transform, cam);
       v[j].normal_world =
-          model.transform.transform_normal(model.normals[i + j]);
-      v[j].uv = model.shader->has_texture ? model.texture_coords[i + j]
+          model.transform.transform_normal(mesh.normals[i + j]);
+      v[j].uv = model.shader->has_texture ? mesh.texture_coords[i + j]
                                           : vector2(0, 0);
     }
 
@@ -280,19 +277,19 @@ ModelData process_model(const Model &model, const Camera &cam, int width,
       emit_triangle(v[i1], v02, v01);
     }
   }
-  return data;
 }
 
 Scene create_main_scene() {
+  AssetCache cache;
   std::vector<Model> models;
   Model dragon =
-      load_object("objects/dragon.obj", "_no_texture", vector3(80, 255, 200));
-  Model cube = load_object("objects/cube.obj", "textures/grass_block.bmp");
-  Model fox = load_object("objects/fox.obj", "textures/colMap.bytes");
-  Model dave = load_object("objects/dave.obj", "textures/daveTex.bytes");
-  Model floor = load_object("objects/floor.obj", "textures/riciu.bmp");
-  Model tree_1 = load_object("objects/tree.obj", "textures/colMap.bytes");
-  Model tree_2 = load_object("objects/tree.obj", "textures/colMap.bytes");
+      load_object(cache, "objects/dragon.obj", "_no_texture", vector3(80, 255, 200));
+  Model cube = load_object(cache, "objects/cube.obj", "textures/grass_block.bmp");
+  Model fox = load_object(cache, "objects/fox.obj", "textures/colMap.bytes");
+  Model dave = load_object(cache, "objects/dave.obj", "textures/daveTex.bytes");
+  Model floor = load_object(cache, "objects/floor.obj", "textures/riciu.bmp");
+  Model tree_1 = load_object(cache, "objects/tree.obj", "textures/colMap.bytes");
+  Model tree_2 = load_object(cache, "objects/tree.obj", "textures/colMap.bytes");
 
   dragon.transform = Transform(0, 0, 0, vector3(0, 0, 7), vector3(1, 1, 1));
   cube.transform = Transform(degrees_to_radians(75), degrees_to_radians(20), 0,
@@ -318,9 +315,10 @@ Scene create_main_scene() {
 }
 
 Scene create_rotation_scene() {
+  AssetCache cache;
   std::vector<Model> models;
   Model dragon =
-      load_object("objects/dragon.obj", "_no_texture", vector3(80, 255, 200));
+      load_object(cache, "objects/dragon.obj", "_no_texture", vector3(80, 255, 200));
   dragon.transform = Transform(0, 0, 0, vector3(0, 0, 7));
   models.push_back(dragon);
   Scene scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
@@ -332,9 +330,10 @@ Scene create_tile_scene() {
   const int GRID_SIZE = 10;      // GRID_SIZE x GRID_SIZE tiles
   const float TILE_SIZE = 10.0f; // floor.obj spans -5..5 on x and z
 
+  AssetCache cache;
   std::vector<Model> models;
   // Load once; copies share the shader (and its texture) via shared_ptr
-  Model floor = load_object("objects/floor.obj", "textures/riciu.bmp");
+  Model floor = load_object(cache, "objects/floor.obj", "textures/riciu.bmp");
 
   float offset = (GRID_SIZE - 1) * TILE_SIZE / 2.0f;
   for (int i = 0; i < GRID_SIZE; ++i) {
@@ -349,8 +348,8 @@ Scene create_tile_scene() {
   return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
 }
 
-void render_frame(const Scene &scene, Image &image, ThreadPool &pool,
-                  FrameTimes *times) {
+void render_frame(const Scene &scene, Image &image, FrameBuffers &buffers,
+                  ThreadPool &pool, FrameTimes *times) {
   using Clock = std::chrono::steady_clock;
   auto ms = [](Clock::time_point from, Clock::time_point to) {
     return std::chrono::duration<double, std::milli>(to - from).count();
@@ -361,13 +360,13 @@ void render_frame(const Scene &scene, Image &image, ThreadPool &pool,
   image.clearPixels(SKY_COLOUR);
   const auto cleared = Clock::now();
 
-  std::vector<ModelData> processed_models;
-  for (const auto &m : scene.models)
-    processed_models.push_back(
-        process_model(m, scene.camera, image.width, image.height));
+  buffers.models.resize(scene.models.size());
+  for (size_t i = 0; i < scene.models.size(); ++i)
+    process_model(scene.models[i], scene.camera, image.width, image.height,
+                  buffers.models[i]);
   const auto processed = Clock::now();
 
-  render_tiles(processed_models, image, pool);
+  render_tiles(buffers, image, pool);
 
   if (times)
     *times = {ms(start, cleared), ms(cleared, processed),

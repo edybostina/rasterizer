@@ -142,9 +142,12 @@ if(BUILD_TESTING)
         tests/test_transform.cpp
         tests/test_projection.cpp
         tests/test_thread_pool.cpp
+        tests/test_assets.cpp
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
-    add_test(NAME unit_tests COMMAND unit_tests)
+    add_test(NAME unit_tests COMMAND unit_tests
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 
     # Golden image test: see tests/golden_test.cpp
     add_executable(golden_test tests/golden_test.cpp)

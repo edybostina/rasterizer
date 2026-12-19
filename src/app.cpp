@@ -45,6 +45,7 @@ bool sdl_error(const char *what) {
 
 bool real_time_render(Scene scene, int width, int height, ThreadPool &pool) {
   Image image(width, height);
+  FrameBuffers buffers;
 
   const SdlSession sdl;
   if (!sdl.ok)
@@ -124,7 +125,7 @@ bool real_time_render(Scene scene, int width, int height, ThreadPool &pool) {
           scene.camera.transform.position +
           move_dir.normalize() * (cam_speed * delta_time);
 
-    render_frame(scene, image, pool);
+    render_frame(scene, image, buffers, pool);
 
     if (scene.spinning_model >= 0)
       scene.models[scene.spinning_model].transform.rotate(

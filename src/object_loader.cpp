@@ -15,8 +15,7 @@ std::vector<std::string> split(std::string s, std::string delimiter) {
   return res;
 }
 
-Model load_object(const std::string &obj, const std::string &texture_filename,
-                  vector3 base_color) {
+Mesh load_mesh(const std::string &obj) {
   std::vector<vector3> all_points;
   std::vector<vector2> all_uvs;
   std::vector<vector3> all_normals;
@@ -98,10 +97,30 @@ Model load_object(const std::string &obj, const std::string &texture_filename,
 
   file.close();
 
-  Transform identity_transform;
-  Model model(triangle_points, triangle_normals, triangle_uvs,
-              identity_transform, Shader(texture_filename));
-  model.shader->has_texture = all_uvs.empty() ? false : true;
-  model.shader->texture.base_color = base_color;
-  return model;
+  return {std::move(triangle_points), std::move(triangle_normals),
+          std::move(triangle_uvs), !all_uvs.empty()};
+}
+
+std::shared_ptr<const Mesh> AssetCache::mesh(const std::string &path) {
+  auto found = meshes.find(path);
+  if (found == meshes.end())
+    found =
+        meshes.emplace(path, std::make_shared<Mesh>(load_mesh(path))).first;
+  return found->second;
+}
+
+std::shared_ptr<const Texture> AssetCache::texture(const std::string &path) {
+  auto found = textures.find(path);
+  if (found == textures.end())
+    found = textures.emplace(path, std::make_shared<Texture>(path)).first;
+  return found->second;
+}
+
+Model load_object(AssetCache &cache, const std::string &obj,
+                  const std::string &texture_filename, vector3 base_color) {
+  auto mesh = cache.mesh(obj);
+  auto shader = std::make_shared<Shader>(cache.texture(texture_filename));
+  shader->has_texture = mesh->has_texture_coords;
+  shader->base_color = base_color;
+  return Model(std::move(mesh), Transform(), std::move(shader));
 }

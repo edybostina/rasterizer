@@ -91,7 +91,8 @@ int main(int argc, char **argv) {
                  : EXIT_FAILURE;
 
     Image image(width, height);
-    render_frame(create_scene(), image, pool);
+    FrameBuffers buffers;
+    render_frame(create_scene(), image, buffers, pool);
     write_image_to_file(image, out);
     return EXIT_SUCCESS;
   } catch (const std::exception &e) {

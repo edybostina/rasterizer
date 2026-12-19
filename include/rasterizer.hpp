@@ -29,11 +29,24 @@ struct ModelData {
     Transform transform;
 };
 
+// A triangle that may touch a tile
+struct TriangleRef {
+    const RenderVertex *vertices; // the first of its three
+    const Shader *shader;
+};
+
+// Scratch memory for a frame. Keep one and pass it to every frame, so that the
+// buffers are only allocated while they are still growing.
+struct FrameBuffers {
+    std::vector<ModelData> models;
+    std::vector<std::vector<TriangleRef>> bins; // one per tile
+};
+
 vector3 world_to_screen(const vector3 &point, const Transform &transform, const Camera &cam,
                         int width, int height);
 
-void render_tiles(std::vector<ModelData> &models, Image &image,
-                  ThreadPool &pool);
+// Draws buffers.models into the image
+void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool);
 
 vector3 vertex_to_view(const vector3 &p, const Transform &transform, const Camera &cam);
 vector3 view_to_world(const vector3 &p_view, const Camera &cam);
@@ -47,8 +60,9 @@ struct ClipVertex {
 ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2, float t);
 
 // width and height are the size of the image the result will be drawn into
-ModelData process_model(const Model &model, const Camera &cam, int width,
-                        int height);
+// The vertices in out are replaced.
+void process_model(const Model &model, const Camera &cam, int width, int height,
+                   ModelData &out);
 
 Scene create_main_scene();
 Scene create_rotation_scene();
@@ -63,5 +77,5 @@ struct FrameTimes {
 
 // Clears the image and draws the scene into it. If times is given, it is
 // filled in with the time each stage took.
-void render_frame(const Scene &scene, Image &image, ThreadPool &pool,
-                  FrameTimes *times = nullptr);
+void render_frame(const Scene &scene, Image &image, FrameBuffers &buffers,
+                  ThreadPool &pool, FrameTimes *times = nullptr);

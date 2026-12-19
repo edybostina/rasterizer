@@ -5,7 +5,6 @@ Texture::Texture(const std::string &filename) : filename(filename) {
     width = 1;
     height = 1;
     pixels.resize(1, vector3(255, 255, 255));
-    base_color = vector3(255, 255, 255); // default white color
     return;
   }
   std::string ext = filename.substr(filename.find_last_of(".") + 1);
@@ -117,12 +116,11 @@ void Texture::from_bytes(const std::string &filename) {
   }
 }
 
-Shader::Shader(const std::string &texture_filename,
-               const vector3 directional_light)
-    : texture(texture_filename), directional_light(directional_light) {
-  if (texture.width == 0 || texture.height == 0)
-    throw std::runtime_error("Failed to load texture: " + texture_filename);
-  has_texture = (texture_filename != "_no_texture");
+Shader::Shader(std::shared_ptr<const Texture> shared_texture)
+    : texture(std::move(shared_texture)) {
+  if (texture->width == 0 || texture->height == 0)
+    throw std::runtime_error("Failed to load texture: " + texture->filename);
+  has_texture = (texture->filename != "_no_texture");
 }
 
 vector3 Transform::transform(const vector3 base[3], const vector3 &p) {

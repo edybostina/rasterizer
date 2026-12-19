@@ -42,7 +42,6 @@ public:
     std::string filename;
     std::vector<vector3> pixels; // Internal texture storage as float vectors for easier blending
     int width, height;
-    vector3 base_color;
     
     Texture(const std::string &filename);
 
@@ -63,16 +62,19 @@ public:
 class Shader
 {
 public:
-    Texture texture;
-    vector3 directional_light;
+    std::shared_ptr<const Texture> texture; // may be shared between shaders
+    vector3 base_color = vector3(255, 255, 255); // used without a texture
+    vector3 directional_light = vector3(0.3f, 1.0f, 0.6f).normalize();
     bool has_texture = false;
-    Shader(const std::string &texture_filename = "_no_texture", const vector3 directional_light = vector3(0.3f, 1.0f, 0.6f).normalize());
+
+    // Without an argument, a plain white shader
+    explicit Shader(std::shared_ptr<const Texture> texture = std::make_shared<Texture>("_no_texture"));
 
     inline uint32_t get_colour(const vector2 &uv, vector3 normal) const
     {
         normal = normal.normalize();
         float light_intensity = (normal.dot(directional_light) + 1.0f) * 0.5f;
-        vector3 color = has_texture ? texture.get_color(uv.getX(), uv.getY()) : texture.base_color;
+        vector3 color = has_texture ? texture->get_color(uv.getX(), uv.getY()) : base_color;
 
         uint8_t r = static_cast<uint8_t>(clamp(color.getX() * light_intensity, 0.0f, 255.0f));
         uint8_t g = static_cast<uint8_t>(clamp(color.getY() * light_intensity, 0.0f, 255.0f));
@@ -145,34 +147,28 @@ public:
     }
 };
 
+// ==================== Mesh Class ====================
+// Triangle soup: three entries per triangle in each vector
+struct Mesh
+{
+    std::vector<vector3> points;
+    std::vector<vector3> normals;
+    std::vector<vector2> texture_coords;
+    bool has_texture_coords = false; // the file had some
+};
+
 // =| Model Class =|
 class Model
 {
 public:
-    std::vector<vector3> points;
-    std::vector<vector3> normals;
-    std::vector<vector2> texture_coords;
+    std::shared_ptr<const Mesh> mesh; // may be shared between models
     Transform transform;
     std::shared_ptr<Shader> shader;
 
-    Model(const std::vector<vector3> &pts,
-          const std::vector<vector3> &norms,
-          const std::vector<vector2> &uvs,
-          const Transform &trans,
-          const std::shared_ptr<Shader> &shader)
-        : points(pts), normals(norms), texture_coords(uvs), transform(trans), shader(shader) {}
-
-    Model(const std::vector<vector3> &pts,
-          const std::vector<vector3> &norms,
-          const std::vector<vector2> &uvs,
-          const Transform &trans,
-          const Shader &sh)
-        : points(pts), normals(norms), texture_coords(uvs), transform(trans), shader(std::make_shared<Shader>(sh)) {}
-
-    inline vector2 get_texture_coord(int idx) const
-    {
-        return texture_coords[idx];
-    }
+    Model(std::shared_ptr<const Mesh> mesh,
+          const Transform &transform,
+          std::shared_ptr<Shader> shader)
+        : mesh(std::move(mesh)), transform(transform), shader(std::move(shader)) {}
 };
 
 // ==================== Camera Class ====================

@@ -21,8 +21,11 @@ std::vector<RenderVertex> project(const std::vector<vector3> &points) {
   for (const vector3 &p : points)
     uvs.emplace_back(p.getX(), p.getZ());
   const std::vector<vector3> normals(points.size(), vector3(0, 0, -1));
-  const Model model(points, normals, uvs, Transform(), shader);
-  return process_model(model, test_camera(), size, size).vertices;
+  const auto mesh = std::make_shared<Mesh>(Mesh{points, normals, uvs, true});
+  const Model model(mesh, Transform(), shader);
+  ModelData data;
+  process_model(model, test_camera(), size, size, data);
+  return data.vertices;
 }
 
 bool has_vertex(const std::vector<RenderVertex> &vertices, const vector3 &view) {
@@ -154,10 +157,11 @@ int covered(vector2 a, vector2 b, vector2 c) {
   for (const vector2 &p : {a, b, c})
     model.vertices.push_back({vector3(p.getX(), p.getY(), 1), vector3(0, 1, 0),
                               vector2(0, 0), 1.0f});
-  std::vector<ModelData> models{model};
+  FrameBuffers buffers;
+  buffers.models = {model};
   Image image(200, 150); // not a whole number of tiles
   ThreadPool pool(2);
-  render_tiles(models, image, pool);
+  render_tiles(buffers, image, pool);
   int count = 0;
   for (uint32_t pixel : image.pixels)
     count += pixel != 0;
