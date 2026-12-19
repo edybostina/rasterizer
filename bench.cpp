@@ -5,8 +5,9 @@
 // the renderer rather than the display path.
 //
 // Build (from the repo root):
-//   mkdir -p build && g++ -std=c++17 -O2 -Iinclude -o build/bench bench.cpp src/rasterizer.cpp \
-//       src/math.cpp src/util.cpp src/object_loader.cpp src/image_creator.cpp -lSDL2
+//   mkdir -p build && g++ -std=c++17 -O2 -Iinclude -o build/bench bench.cpp
+//       src/rasterizer.cpp src/math.cpp src/util.cpp src/object_loader.cpp
+//       src/image_creator.cpp -lSDL2     (all one command)
 //   ./build/bench [frames]
 //
 // Must be run from the repo root so objects/ and textures/ resolve.

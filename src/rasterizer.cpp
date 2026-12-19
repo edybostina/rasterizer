@@ -343,10 +343,10 @@ void real_time_render() {
     scene.camera.transform.rotate(-deltaX * mouse_sensitivity,
                                   -deltaY * mouse_sensitivity, 0);
     // Clamp pitch
-    if (scene.camera.transform.pitch > M_PI / 2)
-      scene.camera.transform.pitch = M_PI / 2;
-    if (scene.camera.transform.pitch < -M_PI / 2)
-      scene.camera.transform.pitch = -M_PI / 2;
+    if (scene.camera.transform.pitch > pi / 2)
+      scene.camera.transform.pitch = pi / 2;
+    if (scene.camera.transform.pitch < -pi / 2)
+      scene.camera.transform.pitch = -pi / 2;
 
     scene.camera.transform.update_cache(); // Ensure axes are up to date
 

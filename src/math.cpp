@@ -1,4 +1,5 @@
 #include "math.hpp"
+#include <random>
 
 float vector2::signed_triangle_area(const vector2 &a, const vector2 &b,
                                      const vector2 &c) {
@@ -32,12 +33,18 @@ float clamp(float value, float min, float max) {
   return std::max(min, std::min(value, max));
 }
 
-float degrees_to_radians(float degrees) { return degrees * (M_PI / 180.0f); }
+float degrees_to_radians(float degrees) { return degrees * (pi / 180.0f); }
 
 vector3 get_random_colour() {
-  return vector3(static_cast<float>(rand()) / RAND_MAX * 255.0f,
-                 static_cast<float>(rand()) / RAND_MAX * 255.0f,
-                 static_cast<float>(rand()) / RAND_MAX * 255.0f);
+  // Fixed seed, so every run produces the same sequence of colours.
+  static std::mt19937 engine(42);
+  // No std::uniform_*_distribution: their output differs between standard
+  // libraries. The top 8 bits of each draw give a channel in [0, 255].
+  // Separate statements because argument evaluation order is unspecified.
+  const auto r = engine() >> 24;
+  const auto g = engine() >> 24;
+  const auto b = engine() >> 24;
+  return vector3(r, g, b);
 }
 
 int get_index(int x, int y, int width) { return y * width + x; }
