@@ -157,6 +157,7 @@ if(BUILD_TESTING)
         tests/test_thread_pool.cpp
         tests/test_assets.cpp
         tests/test_scene.cpp
+        tests/test_lighting.cpp
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
     add_test(NAME unit_tests COMMAND unit_tests

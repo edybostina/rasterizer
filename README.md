@@ -86,7 +86,7 @@ A scene is a JSON file with a list of models and an optional camera. Relative `m
   ]
 }
 ```
-Only `mesh` is required for a model. `texture`, `color` (used without a texture), `position`, `rotation` and `scale` are optional. `spin` turns one model in the window. `grid` repeats a model on the ground plane, centred on its position.
+Only `mesh` is required for a model. `texture`, `color` (used without a texture), `position`, `rotation`, `scale`, `specular` (highlight strength from 0 to 1, default 0 for a matte surface) and `shininess` (a whole number from 1 to 1000, higher is sharper) are optional. `spin` turns one model in the window. `grid` repeats a model on the ground plane, centred on its position.
 
 ## File Structure
 - **`include/`**: Contains header files for core functionality.

@@ -66,24 +66,55 @@ class Shader
 public:
     std::shared_ptr<const Texture> texture; // may be shared between shaders
     vector3 base_color = vector3(255, 255, 255); // used without a texture
-    vector3 directional_light = vector3(0.3f, 1.0f, 0.6f).normalize();
+    // Unit vector towards the sun: above, to the right and on the camera's side
+    // of the default view
+    vector3 directional_light = vector3(0.4f, 0.8f, -0.45f).normalize();
+    float specular = 0.0f;   // strength of the highlight, 0 (matte) to 1
+    int shininess = 32;      // higher gives a smaller, sharper highlight
     bool has_texture = false;
 
     // Without an argument, a plain white shader
     explicit Shader(std::shared_ptr<const Texture> texture = std::make_shared<Texture>("_no_texture"));
 
-    inline uint32_t get_colour(const vector2 &uv, vector3 normal) const
+    // Hemisphere ambient, Lambert diffuse and Blinn-Phong specular. to_camera
+    // points from the surface to the camera. Neither vector needs unit length.
+    inline uint32_t get_colour(const vector2 &uv, vector3 normal, const vector3 &to_camera) const
     {
         normal = normal.normalize();
-        float light_intensity = (normal.dot(directional_light) + 1.0f) * 0.5f;
-        vector3 color = has_texture ? texture->get_color(uv.getX(), uv.getY()) : base_color;
+        const vector3 albedo = has_texture ? texture->get_color(uv.getX(), uv.getY()) : base_color;
 
-        uint8_t r = static_cast<uint8_t>(clamp(color.getX() * light_intensity, 0.0f, 255.0f));
-        uint8_t g = static_cast<uint8_t>(clamp(color.getY() * light_intensity, 0.0f, 255.0f));
-        uint8_t b = static_cast<uint8_t>(clamp(color.getZ() * light_intensity, 0.0f, 255.0f));
-        
+        // Light adds up linearly but colours are stored gamma encoded, so
+        // decode, light, then encode. Squaring approximates the sRGB curve.
+        const float r = albedo.getX() * albedo.getX() / (255.0f * 255.0f);
+        const float g = albedo.getY() * albedo.getY() / (255.0f * 255.0f);
+        const float b = albedo.getZ() * albedo.getZ() / (255.0f * 255.0f);
+
+        // Ambient: bluish light from the sky above, warm bounce from below
+        const vector3 ground(0.16f, 0.13f, 0.10f);
+        const vector3 sky(0.30f, 0.37f, 0.48f);
+        const vector3 ambient = ground.lerp(sky, normal.getY() * 0.5f + 0.5f);
+
+        const vector3 sun(1.0f, 0.93f, 0.82f);
+        const float diffuse = std::max(0.0f, normal.dot(directional_light));
+        const vector3 light = ambient + sun * diffuse;
+
+        // No highlight on surfaces that face away from the sun
+        float highlight = 0.0f;
+        if (diffuse > 0.0f && specular > 0.0f)
+        {
+            const vector3 halfway = (directional_light + to_camera.normalize()).normalize();
+            highlight = specular * power(std::max(0.0f, normal.dot(halfway)), shininess);
+        }
+
+        auto encode = [](float linear) {
+            return static_cast<uint32_t>(std::sqrt(clamp(linear, 0.0f, 1.0f)) * 255.0f + 0.5f);
+        };
+        const uint32_t red = encode(r * light.getX() + sun.getX() * highlight);
+        const uint32_t green = encode(g * light.getY() + sun.getY() * highlight);
+        const uint32_t blue = encode(b * light.getZ() + sun.getZ() * highlight);
+
         // Return packed ARGB8888
-        return (255u << 24) | (r << 16) | (g << 8) | b;
+        return (255u << 24) | (red << 16) | (green << 8) | blue;
     }
 };
 
@@ -145,7 +176,10 @@ public:
     inline vector3 transform_normal(const vector3 &n) const
     {
         if (!cache_valid) update_cache();
-        return transform(cached_base, n).normalize();
+        // Normals scale by the inverse, to stay perpendicular to the surface
+        const vector3 scaled(n.getX() / scale.getX(), n.getY() / scale.getY(),
+                             n.getZ() / scale.getZ());
+        return transform(cached_base, scaled).normalize();
     }
 };
 

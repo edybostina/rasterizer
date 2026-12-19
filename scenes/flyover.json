@@ -13,7 +13,7 @@
       "position": [0, 0, 12],
       "grid": { "columns": 4, "rows": 3, "spacing": 9 }
     },
-    { "mesh": "../objects/biplane.obj", "texture": "../textures/colMap.bytes", "position": [-1, 8, 1], "rotation": [35, 8, 20], "scale": [2.5, 2.5, 2.5], "spin": true },
-    { "mesh": "../objects/monkey.obj", "color": [235, 170, 60], "position": [7, 8, 7], "rotation": [200, 0, 0], "scale": [1.8, 1.8, 1.8] }
+    { "mesh": "../objects/biplane.obj", "specular": 0.6, "shininess": 64, "texture": "../textures/colMap.bytes", "position": [-1, 8, 1], "rotation": [35, 8, 20], "scale": [2.5, 2.5, 2.5], "spin": true },
+    { "mesh": "../objects/monkey.obj", "specular": 0.5, "shininess": 32, "color": [235, 170, 60], "position": [7, 8, 7], "rotation": [200, 0, 0], "scale": [1.8, 1.8, 1.8] }
   ]
 }

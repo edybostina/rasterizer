@@ -22,6 +22,7 @@ struct RenderVertex {
     vector3 normal;
     vector2 uv;
     float inv_z;
+    vector3 to_camera; // from the surface to the camera, in world space
 };
 
 struct ModelData {
@@ -58,6 +59,7 @@ struct ClipVertex {
   vector3 pos_view;
   vector3 normal_world;
   vector2 uv;
+  vector3 to_camera;
 };
 
 ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2, float t);

@@ -90,3 +90,14 @@ TEST_CASE("duplicate keys, bad colours and directories are rejected") {
       parse("{\"mesh\": \"objects/cube.obj\", \"color\": [0, 256, 0]}"));
   CHECK_THROWS(load_scene("scenes"));
 }
+
+TEST_CASE("material settings are read and checked") {
+  const Scene scene = parse("{\"mesh\": \"objects/cube.obj\","
+                            " \"specular\": 0.5, \"shininess\": 8}");
+  CHECK(scene.models.at(0).shader->specular == 0.5f);
+  CHECK(scene.models.at(0).shader->shininess == 8);
+  CHECK_THROWS(
+      parse("{\"mesh\": \"objects/cube.obj\", \"specular\": 2}"));
+  CHECK_THROWS(
+      parse("{\"mesh\": \"objects/cube.obj\", \"shininess\": 0}"));
+}

@@ -145,7 +145,14 @@ void render_tile(const PixelRect &tile,
                  v2.normal * (v2.inv_z * b2)) *
                 z;
 
-            image.pixels[pixel_idx] = triangle.shader->get_colour(uv, normal);
+            const vector3 to_camera =
+                (v0.to_camera * (v0.inv_z * b0) +
+                 v1.to_camera * (v1.inv_z * b1) +
+                 v2.to_camera * (v2.inv_z * b2)) *
+                z;
+
+            image.pixels[pixel_idx] =
+                triangle.shader->get_colour(uv, normal, to_camera);
           }
         }
       }
@@ -204,7 +211,8 @@ ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2,
                             float t) {
   return {v1.pos_view.lerp(v2.pos_view, t),
           v1.normal_world.lerp(v2.normal_world, t).normalize(),
-          v1.uv.lerp(v2.uv, t)};
+          v1.uv.lerp(v2.uv, t),
+          v1.to_camera.lerp(v2.to_camera, t)};
 }
 
 void process_model(const Model &model, const Camera &cam, int width, int height,
@@ -221,7 +229,9 @@ void process_model(const Model &model, const Camera &cam, int width, int height,
   for (size_t i = 0; i + 2 < mesh.points.size(); i += 3) {
     ClipVertex v[3];
     for (int j = 0; j < 3; ++j) {
-      v[j].pos_view = vertex_to_view(mesh.points[i + j], model.transform, cam);
+      const vector3 world = model.transform.to_world_point(mesh.points[i + j]);
+      v[j].pos_view = cam.transform.to_local_point(world);
+      v[j].to_camera = cam.transform.position - world;
       v[j].normal_world =
           model.transform.transform_normal(mesh.normals[i + j]);
       v[j].uv = model.shader->has_texture ? mesh.texture_coords[i + j]
@@ -238,6 +248,7 @@ void process_model(const Model &model, const Camera &cam, int width, int height,
                                 cv.pos_view.getZ());
         rv.normal = cv.normal_world;
         rv.uv = cv.uv;
+        rv.to_camera = cv.to_camera;
         rv.inv_z = 1.0f / cv.pos_view.getZ();
         return rv;
       };

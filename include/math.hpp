@@ -25,7 +25,8 @@ public:
         float mag = magnitude();
         if (mag == 0)
             return vector3(0, 0, 0);
-        return vector3(x / mag, y / mag, z / mag);
+        const float inverse = 1.0f / mag; // one division instead of three
+        return vector3(x * inverse, y * inverse, z * inverse);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const vector3 &v)
@@ -145,6 +146,18 @@ public:
     float signed_triangle_area(const vector2 &a, const vector2 &b, const vector2 &c);
     bool insideTriangle(vector2 a, vector2 b, vector2 c, vector3 &weights);
 };
+
+// base raised to a whole, non-negative power by repeated squaring, which is far
+// cheaper than std::pow
+inline float power(float base, int exponent) {
+  float result = 1.0f;
+  for (; exponent > 0; exponent /= 2) {
+    if (exponent % 2)
+      result *= base;
+    base *= base;
+  }
+  return result;
+}
 
 // Defined here so that it can be inlined: shading calls it for every pixel
 inline float clamp(float value, float min, float max) {

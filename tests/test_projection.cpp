@@ -156,7 +156,7 @@ int covered(vector2 a, vector2 b, vector2 c) {
   model.shader = std::make_shared<Shader>();
   for (const vector2 &p : {a, b, c})
     model.vertices.push_back({vector3(p.getX(), p.getY(), 1), vector3(0, 1, 0),
-                              vector2(0, 0), 1.0f});
+                              vector2(0, 0), 1.0f, vector3()});
   FrameBuffers buffers;
   buffers.models = {model};
   Image image(200, 150); // not a whole number of tiles

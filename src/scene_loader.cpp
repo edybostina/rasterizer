@@ -95,7 +95,7 @@ void add_models(Scene &scene, AssetCache &cache, const Json &entry,
                 const std::filesystem::path &asset_dir) {
   check_object(entry, where,
                {"mesh", "texture", "color", "position", "rotation", "scale",
-                "spin", "grid"});
+                "spin", "grid", "specular", "shininess"});
   if (!entry.contains("mesh"))
     fail(where, "missing \"mesh\"");
 
@@ -114,6 +114,23 @@ void add_models(Scene &scene, AssetCache &cache, const Json &entry,
     if (channel < 0 || channel > 255)
       fail(where + ".color", "channels must be from 0 to 255");
   Model model = load_object(cache, mesh, texture, color);
+
+  // Optional material settings, otherwise the Shader defaults apply
+  auto setting = [&](const char *key, float low, float high, float &target) {
+    if (!entry.contains(key))
+      return;
+    target = number(entry[key], where + "." + key);
+    if (target < low || target > high)
+      fail(where + "." + key, "must be from " + std::to_string(int(low)) +
+                                  " to " + std::to_string(int(high)));
+  };
+  setting("specular", 0, 1, model.shader->specular);
+  if (entry.contains("shininess")) {
+    const Json &value = entry["shininess"];
+    if (!value.is_number_integer() || value < 1 || value > 1000)
+      fail(where + ".shininess", "expected a whole number from 1 to 1000");
+    model.shader->shininess = value.get<int>();
+  }
 
   const vector3 scale = triple(entry, "scale", where, vector3(1, 1, 1));
   if (scale.getX() == 0 || scale.getY() == 0 || scale.getZ() == 0)
