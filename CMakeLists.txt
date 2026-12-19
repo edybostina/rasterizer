@@ -12,6 +12,9 @@ if(MSVC)
     add_compile_options(/W4)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
+    # No fused multiply-add: the fill rule needs both triangles on a shared edge
+    # to round identically
+    add_compile_options(-ffp-contract=off)
 endif()
 
 # Output directories

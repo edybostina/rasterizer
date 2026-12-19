@@ -33,6 +33,50 @@ inline float edge_function(const vector2 &a, const vector2 &b,
          (c.getY() - a.getY()) * (b.getX() - a.getX());
 }
 
+namespace {
+
+// One directed triangle edge, evaluated per pixel for the top-left fill rule.
+//
+// Screen y points down and front faces are clockwise on screen, with inside
+// being negative. For that winding:
+//   top edge:  horizontal and running towards +x (the triangle is below it)
+//   left edge: running up, towards -y (the triangle is to its right)
+// A pixel centre exactly on an edge belongs to the triangle only if that edge
+// is top or left.
+//
+// The value is always computed from the same end of the edge, whichever way the
+// triangle runs along it. Two triangles sharing an edge therefore get exactly
+// opposite values despite float rounding: no gaps and no pixel drawn twice.
+struct Edge {
+  float x, y, dx, dy, sign;
+  bool top_left;
+
+  Edge(const vector2 &from, const vector2 &to) {
+    const float run_x = to.getX() - from.getX();
+    const float run_y = to.getY() - from.getY();
+    top_left = run_y < 0 || (run_y == 0 && run_x > 0);
+
+    const bool swapped = to.getX() < from.getX() ||
+                         (to.getX() == from.getX() && to.getY() < from.getY());
+    const vector2 &a = swapped ? to : from;
+    const vector2 &b = swapped ? from : to;
+    x = a.getX();
+    y = a.getY();
+    dx = b.getX() - a.getX();
+    dy = b.getY() - a.getY();
+    sign = swapped ? -1.0f : 1.0f;
+  }
+
+  // Same sign convention as edge_function(from, to, point)
+  float at(float px, float py) const {
+    return sign * ((px - x) * dy - (py - y) * dx);
+  }
+
+  bool covers(float w) const { return w < 0 || (w == 0 && top_left); }
+};
+
+} // namespace
+
 void render_tile(int start_x, int start_y, int end_x, int end_y,
                  std::vector<ModelData> &models, Image &image) {
   for (auto &model : models) {
@@ -67,31 +111,22 @@ void render_tile(int start_x, int start_y, int end_x, int end_y,
 
       float area = edge_function(p0, p1, p2);
       if (area >= 0)
-        continue; // Cull backfaces (CW in Y-down)
+        continue; // Cull backfaces (counter-clockwise on screen) and slivers
       float inv_area = 1.0f / area;
 
-      // Incremental edge setup
-      float dw0_dx = p2.getY() - p1.getY();
-      float dw0_dy = p1.getX() - p2.getX();
-      float dw1_dx = p0.getY() - p2.getY();
-      float dw1_dy = p2.getX() - p0.getX();
-      float dw2_dx = p1.getY() - p0.getY();
-      float dw2_dy = p0.getX() - p1.getX();
-
-      float w0_row = edge_function(
-          p1, p2, vector2(tri_start_x + 0.5f, tri_start_y + 0.5f));
-      float w1_row = edge_function(
-          p2, p0, vector2(tri_start_x + 0.5f, tri_start_y + 0.5f));
-      float w2_row = edge_function(
-          p0, p1, vector2(tri_start_x + 0.5f, tri_start_y + 0.5f));
+      const Edge e0(p1, p2);
+      const Edge e1(p2, p0);
+      const Edge e2(p0, p1);
 
       for (int y = tri_start_y; y < tri_end_y; ++y) {
-        float w0 = w0_row;
-        float w1 = w1_row;
-        float w2 = w2_row;
+        const float py = y + 0.5f;
         int row_idx = y * image.width;
         for (int x = tri_start_x; x < tri_end_x; ++x) {
-          if (w0 <= 0 && w1 <= 0 && w2 <= 0) {
+          const float px = x + 0.5f;
+          const float w0 = e0.at(px, py);
+          const float w1 = e1.at(px, py);
+          const float w2 = e2.at(px, py);
+          if (e0.covers(w0) && e1.covers(w1) && e2.covers(w2)) {
             float b0 = w0 * inv_area;
             float b1 = w1 * inv_area;
             float b2 = w2 * inv_area;
@@ -114,13 +149,7 @@ void render_tile(int start_x, int start_y, int end_x, int end_y,
               image.pixels[pixel_idx] = model.shader->get_colour(uv, normal);
             }
           }
-          w0 += dw0_dx;
-          w1 += dw1_dx;
-          w2 += dw2_dx;
         }
-        w0_row += dw0_dy;
-        w1_row += dw1_dy;
-        w2_row += dw2_dy;
       }
     }
   }
@@ -207,6 +236,14 @@ ModelData process_model(const Model &model, const Camera &cam) {
       data.vertices.push_back(project(v2));
     };
 
+    // Where the edge from an inside vertex to an outside one meets the near
+    // plane. Neighbouring triangles get bit-identical results for a shared edge.
+    auto clip = [&](const ClipVertex &in, const ClipVertex &out) {
+      float t = (clipping_distance - in.pos_view.getZ()) /
+                (out.pos_view.getZ() - in.pos_view.getZ());
+      return lerp_clip_vertex(in, out, t);
+    };
+
     bool inside[3];
     int inside_count = 0;
     for (int j = 0; j < 3; ++j) {
@@ -221,22 +258,14 @@ ModelData process_model(const Model &model, const Camera &cam) {
       int i0 = inside[0] ? 0 : (inside[1] ? 1 : 2);
       int i1 = (i0 + 1) % 3;
       int i2 = (i0 + 2) % 3;
-      float t1 = (clipping_distance - v[i0].pos_view.getZ()) /
-                 (v[i1].pos_view.getZ() - v[i0].pos_view.getZ());
-      float t2 = (clipping_distance - v[i0].pos_view.getZ()) /
-                 (v[i2].pos_view.getZ() - v[i0].pos_view.getZ());
-      emit_triangle(v[i0], lerp_clip_vertex(v[i0], v[i1], t1),
-                    lerp_clip_vertex(v[i0], v[i2], t2));
+      emit_triangle(v[i0], clip(v[i0], v[i1]), clip(v[i0], v[i2]));
     } else if (inside_count == 2) {
       int i0 = !inside[0] ? 0 : (!inside[1] ? 1 : 2);
       int i1 = (i0 + 1) % 3;
       int i2 = (i0 + 2) % 3;
-      float t1 = (clipping_distance - v[i0].pos_view.getZ()) /
-                 (v[i1].pos_view.getZ() - v[i0].pos_view.getZ());
-      float t2 = (clipping_distance - v[i0].pos_view.getZ()) /
-                 (v[i2].pos_view.getZ() - v[i0].pos_view.getZ());
-      ClipVertex v01 = lerp_clip_vertex(v[i0], v[i1], t1);
-      ClipVertex v02 = lerp_clip_vertex(v[i0], v[i2], t2);
+      // Interpolate from the inside vertex towards the outside one
+      ClipVertex v01 = clip(v[i1], v[i0]);
+      ClipVertex v02 = clip(v[i2], v[i0]);
       emit_triangle(v[i1], v[i2], v02);
       emit_triangle(v[i1], v02, v01);
     }
