@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+    name: ${{ matrix.os }} / ${{ matrix.cxx }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Install SDL2 (macOS)
+        if: runner.os == 'macOS'
+        run: brew install sdl2
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Werror
+        env:
+          CXX: ${{ matrix.cxx }}
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Render a frame headless
+        run: |
+          ./build/bin/app --headless --out frame.bmp
+          # 54 byte header + 1920 x 1080 x 3
+          test "$(wc -c < frame.bmp)" -eq 6220854
+
+      - name: Check headless output is deterministic
+        run: |
+          for scene in main rotation tile; do
+            ./build/bin/app --headless --out a.bmp --scene "$scene" --width 641 --height 359
+            for run in 1 2 3 4 5; do
+              ./build/bin/app --headless --out b.bmp --scene "$scene" --width 641 --height 359
+              cmp a.bmp b.bmp
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame-${{ matrix.os }}-${{ matrix.cxx }}
+          path: frame.bmp

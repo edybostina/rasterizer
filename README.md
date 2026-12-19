@@ -46,6 +46,16 @@ Run the application from the repository root (models and textures are loaded by 
 ./build/bin/app
 ```
 
+Render one frame of the main scene to a file, without opening a window:
+```bash
+./build/bin/app --headless --out frame.bmp
+```
+
+Both modes accept `--scene main|rotation|tile`, `--width N` and `--height N`. The default size is 1920x1080. Without `--scene`, the window shows `tile` and headless renders `main`:
+```bash
+./build/bin/app --headless --out small.bmp --scene tile --width 640 --height 360
+```
+
 ## File Structure
 - **`include/`**: Contains header files for core functionality.
 - **`src/`**: Source files, including the entry point (`main.cpp`).

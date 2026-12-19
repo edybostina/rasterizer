@@ -4,7 +4,6 @@
 #include "math.hpp"
 #include "object_loader.hpp"
 #include "util.hpp"
-#include <SDL2/SDL.h>
 #include <algorithm>
 #include <fstream>
 #include <memory>
@@ -13,10 +12,7 @@
 #include <thread>
 #include <vector>
 
-extern const int WIDTH;
-extern const int HEIGHT;
-extern const float cam_speed;
-extern const float mouse_sensitivity;
+extern const uint32_t SKY_COLOUR;
 extern const int NUM_THREADS;
 
 // Pre-transformed vertex for the rasterizer
@@ -49,11 +45,13 @@ struct ClipVertex {
 
 ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2, float t);
 
-ModelData process_model(const Model &model, const Camera &cam);
+// width and height are the size of the image the result will be drawn into
+ModelData process_model(const Model &model, const Camera &cam, int width,
+                        int height);
 
 Scene create_main_scene();
 Scene create_rotation_scene();
 Scene create_tile_scene();
 
-// Returns false, after printing the reason, if SDL fails
-bool real_time_render();
+// Clears the image and draws the scene into it
+void render_frame(const Scene &scene, Image &image);

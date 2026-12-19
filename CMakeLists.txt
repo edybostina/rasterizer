@@ -104,51 +104,35 @@ message(STATUS "SDL2 found:")
 message(STATUS "  Include dirs: ${SDL2_INCLUDE_DIRS}")
 message(STATUS "  Libraries: ${SDL2_LIBRARIES}")
 
-# Create executable
-add_executable(app
-    src/main.cpp
+find_package(Threads REQUIRED)
+
+# Renderer library: no SDL, so that tests and tools can link it on its own
+add_library(rasterizer_core STATIC
     src/math.cpp
     src/object_loader.cpp
     src/image_creator.cpp
     src/util.cpp
     src/rasterizer.cpp
 )
-
-# Set target properties
-set_target_properties(app PROPERTIES
-    OUTPUT_NAME "app"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-)
-
-# Include directories
-target_include_directories(app PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-    ${SDL2_INCLUDE_DIRS}
-)
-
-# Link libraries
-target_link_libraries(app PRIVATE
-    ${SDL2_LIBRARIES}
-)
-
-# Platform-specific settings
-if(APPLE)
-    # macOS specific settings
-    target_link_libraries(app PRIVATE
-        "-framework CoreFoundation"
-    )
-elseif(UNIX)
-    # Linux specific settings
-    target_link_libraries(app PRIVATE
-        pthread
-        dl
-        m
-    )
+target_include_directories(rasterizer_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(rasterizer_core PUBLIC Threads::Threads)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(rasterizer_core PUBLIC m)
 endif()
 
-# Enable threading support
-find_package(Threads REQUIRED)
-target_link_libraries(app PRIVATE Threads::Threads)
+# The app: window, input and command line
+add_executable(app
+    src/main.cpp
+    src/app.cpp
+)
+target_include_directories(app PRIVATE ${SDL2_INCLUDE_DIRS})
+target_link_libraries(app PRIVATE rasterizer_core ${SDL2_LIBRARIES})
+if(APPLE)
+    target_link_libraries(app PRIVATE "-framework CoreFoundation")
+endif()
+
+add_executable(bench bench.cpp)
+target_link_libraries(bench PRIVATE rasterizer_core)
 
 # Installation rules
 install(TARGETS app

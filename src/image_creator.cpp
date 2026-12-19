@@ -20,7 +20,6 @@ void put_u32(unsigned char *dst, uint32_t value)
 
 void write_image_to_file(const Image &image, const std::string &filename)
 {
-    std::string full_filename = filename + ".bmp";
     uint32_t header_size = 54;                                 // BMP header size
     uint32_t row_size = (image.width * 3 + 3) / 4 * 4;         // 3 bytes per pixel, rows padded to 4 bytes
     uint32_t pixel_data_size = row_size * image.height;
@@ -67,13 +66,13 @@ void write_image_to_file(const Image &image, const std::string &filename)
         }
     }
 
-    FILE *file = fopen(full_filename.c_str(), "wb");
+    FILE *file = fopen(filename.c_str(), "wb");
     if (!file)
-        throw std::runtime_error("Failed to open file for writing: " + full_filename);
+        throw std::runtime_error("Failed to open file for writing: " + filename);
 
     const bool written = fwrite(bmp_data, 1, file_size, file) == file_size;
     // fclose flushes buffered data, so it can fail too
     const bool closed = fclose(file) == 0;
     if (!written || !closed)
-        throw std::runtime_error("Failed to write file: " + full_filename);
+        throw std::runtime_error("Failed to write file: " + filename);
 }

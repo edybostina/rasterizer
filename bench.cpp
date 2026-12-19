@@ -4,11 +4,8 @@
 // with SDL, vsync and window presentation excluded, so the number reflects
 // the renderer rather than the display path.
 //
-// Build (from the repo root):
-//   mkdir -p build && g++ -std=c++17 -O2 -ffp-contract=off -Iinclude -o build/bench bench.cpp
-//       src/rasterizer.cpp src/math.cpp src/util.cpp src/object_loader.cpp
-//       src/image_creator.cpp -lSDL2     (all one command)
-//   ./build/bench [frames]
+// Built by CMake along with the app. Run from the repo root:
+//   ./build.sh && ./build/bin/bench [frames]
 //
 // Must be run from the repo root so objects/ and textures/ resolve.
 
@@ -20,10 +17,12 @@
 #include <thread>
 
 int main(int argc, char **argv) {
+  const int width = 1920;
+  const int height = 1080;
   const int frames = (argc > 1) ? std::atoi(argv[1]) : 120;
 
   Scene scene = create_main_scene();
-  Image image(WIDTH, HEIGHT);
+  Image image(width, height);
 
   size_t tris = 0;
   for (auto &m : scene.models) tris += m.points.size() / 3;
@@ -35,7 +34,7 @@ int main(int argc, char **argv) {
     image.clearDepth();
     image.clearPixels(sky);
     std::vector<ModelData> pm;
-    for (auto &m : scene.models) pm.push_back(process_model(m, scene.camera));
+    for (auto &m : scene.models) pm.push_back(process_model(m, scene.camera, width, height));
     render_tiles(pm, image);
   }
 
@@ -48,7 +47,7 @@ int main(int argc, char **argv) {
     image.clearDepth();
     image.clearPixels(sky);
     std::vector<ModelData> pm;
-    for (auto &m : scene.models) pm.push_back(process_model(m, scene.camera));
+    for (auto &m : scene.models) pm.push_back(process_model(m, scene.camera, width, height));
     render_tiles(pm, image);
 
     auto t1 = std::chrono::high_resolution_clock::now();
@@ -65,7 +64,7 @@ int main(int argc, char **argv) {
   const double p99  = ms[(size_t)(ms.size() * 0.99)];
 
   std::printf("\n=== rasterizer benchmark ===\n");
-  std::printf("resolution      : %d x %d\n", WIDTH, HEIGHT);
+  std::printf("resolution      : %d x %d\n", width, height);
   std::printf("threads         : %d (hardware_concurrency)\n", NUM_THREADS);
   std::printf("models          : %zu\n", scene.models.size());
   std::printf("triangles/frame : %zu\n", tris);
@@ -77,6 +76,6 @@ int main(int argc, char **argv) {
   std::printf("\nthroughput      : %.2f M triangles/sec\n",
               (tris / (mean / 1000.0)) / 1e6);
   std::printf("fill rate       : %.2f M pixels/sec\n\n",
-              ((double)WIDTH * HEIGHT / (mean / 1000.0)) / 1e6);
+              ((double)width * height / (mean / 1000.0)) / 1e6);
   return 0;
 }
