@@ -332,7 +332,8 @@ void real_time_render() {
 
     int deltaX = 0, deltaY = 0;
     while (SDL_PollEvent(&e)) {
-      if (e.type == SDLK_ESCAPE || e.type == SDL_QUIT)
+      if (e.type == SDL_QUIT ||
+          (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE))
         running = false;
       else if (e.type == SDL_MOUSEMOTION) {
         deltaX += e.motion.xrel;
