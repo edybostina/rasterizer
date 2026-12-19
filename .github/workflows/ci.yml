@@ -41,6 +41,14 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
 
+      - name: Upload golden test images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-${{ matrix.os }}-${{ matrix.cxx }}
+          path: build/golden_output/
+          if-no-files-found: ignore
+
       - name: Render a frame headless
         run: |
           ./build/bin/app --headless --out frame.bmp

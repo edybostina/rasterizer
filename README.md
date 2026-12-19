@@ -45,7 +45,12 @@ After building, run the unit tests with:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-They use [doctest](https://github.com/doctest/doctest) (MIT), vendored in `tests/third_party/`.
+This includes a golden image test, which renders the main scene at 640x360 and compares it with `tests/golden/main.bmp`. On failure, the rendered image and a diff are written to `build/golden_output/`. If a change to the output is intended, regenerate the reference, look at it, and commit it:
+```bash
+cmake --build build --target update_golden
+```
+
+The unit tests use [doctest](https://github.com/doctest/doctest) (MIT), vendored in `tests/third_party/`.
 
 ## Usage
 Run the application from the repository root (models and textures are loaded by relative path):

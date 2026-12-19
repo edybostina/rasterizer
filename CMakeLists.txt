@@ -145,6 +145,23 @@ if(BUILD_TESTING)
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
     add_test(NAME unit_tests COMMAND unit_tests)
+
+    # Golden image test: see tests/golden_test.cpp
+    add_executable(golden_test tests/golden_test.cpp)
+    target_link_libraries(golden_test PRIVATE rasterizer_core)
+    set(GOLDEN_IMAGE ${CMAKE_SOURCE_DIR}/tests/golden/main.bmp)
+    set(GOLDEN_OUTPUT ${CMAKE_BINARY_DIR}/golden_output)
+    file(MAKE_DIRECTORY ${GOLDEN_OUTPUT})
+    add_test(NAME golden_main
+        COMMAND golden_test ${GOLDEN_IMAGE} ${GOLDEN_OUTPUT}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    # Regenerates the reference image, only when asked for by name
+    add_custom_target(update_golden
+        COMMAND golden_test --update ${GOLDEN_IMAGE}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        VERBATIM
+    )
 endif()
 
 # Installation rules
