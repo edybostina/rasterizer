@@ -75,13 +75,13 @@ All modes accept `--scene <file.json>`, `--width N` and `--height N`. The defaul
 ```
 
 ## Scene files
-A scene is a JSON file with a list of models and an optional camera. Paths are relative to the directory you run from. Angles are in degrees, and `rotation` is `[yaw, pitch, roll]`.
+A scene is a JSON file with a list of models and an optional camera. Relative `mesh` and `texture` paths start from the folder the scene file is in. Angles are in degrees, and `rotation` is `[yaw, pitch, roll]`.
 ```json
 {
   "camera": { "fov": 60, "position": [0, 2, -2], "rotation": [0, 0, 0] },
   "models": [
-    { "mesh": "objects/dragon.obj", "color": [80, 255, 200], "position": [0, 0, 7], "spin": true },
-    { "mesh": "objects/floor.obj", "texture": "textures/tile.bmp",
+    { "mesh": "../objects/dragon.obj", "color": [80, 255, 200], "position": [0, 0, 7], "spin": true },
+    { "mesh": "../objects/floor.obj", "texture": "../textures/tile.bmp",
       "grid": { "columns": 3, "rows": 3, "spacing": 10 } }
   ]
 }
@@ -100,6 +100,9 @@ Only `mesh` is required for a model. `texture`, `color` (used without a texture)
 - `scenes/main.json`: a dragon, a textured cube, a fox, Dave (a guy with a hat), trees and a floor.
 - `scenes/rotation.json`: the dragon on its own.
 - `scenes/tile.json`: a 10x10 grid of floor tiles.
+- `scenes/flyover.json`: a biplane and a monkey head over a small forest on a chequered floor, seen from above.
+
+Run one with `./build/bin/app --scene scenes/flyover.json`.
 
 ## License
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

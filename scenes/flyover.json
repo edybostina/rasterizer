@@ -1,0 +1,19 @@
+{
+  "camera": { "fov": 60, "position": [0, 13, -14], "rotation": [0, -28, 0] },
+  "models": [
+    {
+      "mesh": "../objects/floor.obj",
+      "texture": "../textures/tile.bmp",
+      "position": [0, 0, 10],
+      "grid": { "columns": 5, "rows": 5, "spacing": 10 }
+    },
+    {
+      "mesh": "../objects/tree.obj",
+      "texture": "../textures/colMap.bytes",
+      "position": [0, 0, 12],
+      "grid": { "columns": 4, "rows": 3, "spacing": 9 }
+    },
+    { "mesh": "../objects/biplane.obj", "texture": "../textures/colMap.bytes", "position": [-1, 8, 1], "rotation": [35, 8, 20], "scale": [2.5, 2.5, 2.5], "spin": true },
+    { "mesh": "../objects/monkey.obj", "color": [235, 170, 60], "position": [7, 8, 7], "rotation": [200, 0, 0], "scale": [1.8, 1.8, 1.8] }
+  ]
+}

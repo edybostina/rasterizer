@@ -1,6 +1,6 @@
 {
   "camera": { "fov": 60, "position": [0, 2, -2] },
   "models": [
-    { "mesh": "objects/dragon.obj", "color": [80, 255, 200], "position": [0, 0, 7], "spin": true }
+    { "mesh": "../objects/dragon.obj", "color": [80, 255, 200], "position": [0, 0, 7], "spin": true }
   ]
 }

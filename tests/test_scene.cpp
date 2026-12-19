@@ -21,6 +21,8 @@ TEST_CASE("the shipped scene files load") {
   const Scene tiles = load_scene("scenes/tile.json");
   CHECK(tiles.models.size() == 100);
   CHECK(tiles.spinning_model == -1);
+  // 25 floor tiles, 12 trees, the plane and the monkey
+  CHECK(load_scene("scenes/flyover.json").models.size() == 39);
 }
 
 TEST_CASE("omitted fields have defaults") {
@@ -73,4 +75,18 @@ TEST_CASE("mistakes in a scene file are reported") {
   CHECK_THROWS(parse_scene("{\"camera\": {\"fov\": 180}, \"models\": [" +
                                std::string(cube) + "]}",
                            "test"));
+}
+
+TEST_CASE("asset paths start from the scene file's folder") {
+  const std::string text = "{\"models\": [{\"mesh\": \"cube.obj\"}]}";
+  CHECK(parse_scene(text, "test", "objects").models.size() == 1);
+  CHECK_THROWS(parse_scene(text, "test"));
+}
+
+TEST_CASE("duplicate keys, bad colours and directories are rejected") {
+  CHECK_THROWS(parse("{\"mesh\": \"objects/cube.obj\", \"spin\": true,"
+                     " \"spin\": false}"));
+  CHECK_THROWS(
+      parse("{\"mesh\": \"objects/cube.obj\", \"color\": [0, 256, 0]}"));
+  CHECK_THROWS(load_scene("scenes"));
 }

@@ -1,6 +1,8 @@
 #include "scene_loader.hpp"
 #include "object_loader.hpp"
 #include <cmath>
+#include <filesystem>
+#include <set>
 #include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -89,20 +91,29 @@ Camera camera_of(const Json &document, const std::string &where) {
 
 // Adds one "models" entry to the scene: a single model, or a grid of copies
 void add_models(Scene &scene, AssetCache &cache, const Json &entry,
-                const std::string &where) {
+                const std::string &where,
+                const std::filesystem::path &asset_dir) {
   check_object(entry, where,
                {"mesh", "texture", "color", "position", "rotation", "scale",
                 "spin", "grid"});
   if (!entry.contains("mesh"))
     fail(where, "missing \"mesh\"");
 
-  const std::string mesh = text_value(entry, "mesh", where);
-  const std::string texture = entry.contains("texture")
-                                  ? text_value(entry, "texture", where)
-                                  : "_no_texture";
-  Model model =
-      load_object(cache, mesh, texture,
-                  triple(entry, "color", where, vector3(255, 255, 255)));
+  // An absolute path replaces asset_dir when joined onto it
+  auto asset = [&](const char *key) {
+    return (asset_dir / text_value(entry, key, where))
+        .lexically_normal()
+        .string();
+  };
+  const std::string mesh = asset("mesh");
+  const std::string texture =
+      entry.contains("texture") ? asset("texture") : "_no_texture";
+
+  const vector3 color = triple(entry, "color", where, vector3(255, 255, 255));
+  for (float channel : {color.getX(), color.getY(), color.getZ()})
+    if (channel < 0 || channel > 255)
+      fail(where + ".color", "channels must be from 0 to 255");
+  Model model = load_object(cache, mesh, texture, color);
 
   const vector3 scale = triple(entry, "scale", where, vector3(1, 1, 1));
   if (scale.getX() == 0 || scale.getY() == 0 || scale.getZ() == 0)
@@ -148,10 +159,24 @@ void add_models(Scene &scene, AssetCache &cache, const Json &entry,
 
 } // namespace
 
-Scene parse_scene(const std::string &text, const std::string &name) {
+Scene parse_scene(const std::string &text, const std::string &name,
+                  const std::string &asset_dir) {
+  // The parser would silently keep the last of two equal keys, so check here
+  std::vector<std::set<std::string>> seen; // one set per open object
+  auto check_keys = [&](int, Json::parse_event_t event, Json &parsed) {
+    if (event == Json::parse_event_t::object_start)
+      seen.emplace_back();
+    else if (event == Json::parse_event_t::object_end)
+      seen.pop_back();
+    else if (event == Json::parse_event_t::key &&
+             !seen.back().insert(parsed.get<std::string>()).second)
+      fail(name, "duplicate key \"" + parsed.get<std::string>() + "\"");
+    return true;
+  };
+
   Json document;
   try {
-    document = Json::parse(text);
+    document = Json::parse(text, check_keys);
   } catch (const Json::parse_error &e) {
     fail(name, e.what());
   }
@@ -164,15 +189,16 @@ Scene parse_scene(const std::string &text, const std::string &name) {
   AssetCache cache;
   for (size_t i = 0; i < document["models"].size(); ++i)
     add_models(scene, cache, document["models"][i],
-               name + ": models[" + std::to_string(i) + "]");
+               name + ": models[" + std::to_string(i) + "]", asset_dir);
   return scene;
 }
 
 Scene load_scene(const std::string &path) {
   std::ifstream file(path);
-  if (!file)
+  if (!file || std::filesystem::is_directory(path))
     throw std::runtime_error("Failed to open scene file: " + path);
   std::ostringstream text;
   text << file.rdbuf();
-  return parse_scene(text.str(), path);
+  return parse_scene(text.str(), path,
+                     std::filesystem::path(path).parent_path().string());
 }

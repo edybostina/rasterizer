@@ -113,6 +113,8 @@ void Texture::from_bytes(const std::string &filename) {
       file.read(reinterpret_cast<char *>(&b), 1);
       pixels[y * width + x] = vector3(r, g, b);
     }
+    if (!file)
+      throw std::runtime_error("Truncated texture file: " + filename);
   }
 }
 
