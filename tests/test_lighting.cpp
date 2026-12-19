@@ -60,3 +60,26 @@ TEST_CASE("normals stay perpendicular under uneven scale") {
       stretched.transform_normal(vector3(1, 1, 0).normalize());
   CHECK_NEAR(tangent.dot(normal), 0);
 }
+
+TEST_CASE("each lane of get_colour4 matches get_colour") {
+  Shader shader = grey();
+  shader.specular = 0.7f;
+  const vector3 normals[4] = {up, side, vector3(0, 0, 0),
+                              vector3(0.3f, 0.8f, -0.5f)};
+  const vector3 views[4] = {up, vector3(1, 1, 1), side, vector3(0, 2, -3)};
+  Vec3x4 n = {}, v = {};
+  float4 sunlit = {1.0f, 0.5f, 0.0f, 0.25f};
+  for (int i = 0; i < 4; ++i) {
+    n.x[i] = normals[i].getX();
+    n.y[i] = normals[i].getY();
+    n.z[i] = normals[i].getZ();
+    v.x[i] = views[i].getX();
+    v.y[i] = views[i].getY();
+    v.z[i] = views[i].getZ();
+  }
+  const int4 colours = shader.get_colour4(splat(0), splat(0), n, v, sunlit,
+                                          int4{-1, -1, -1, -1});
+  for (int i = 0; i < 4; ++i)
+    CHECK(static_cast<uint32_t>(colours[i]) ==
+          shader.get_colour({}, normals[i], views[i], sunlit[i]));
+}

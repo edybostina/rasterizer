@@ -9,6 +9,7 @@
 #include <iostream>
 #include <cstdint>
 #include "math.hpp"
+#include "simd.hpp"
 
 // ==================== Image Class ====================
 class Image
@@ -78,47 +79,97 @@ public:
     // Without an argument, a plain white shader
     explicit Shader(std::shared_ptr<const Texture> texture = std::make_shared<Texture>("_no_texture"));
 
-    // Hemisphere ambient, Lambert diffuse and Blinn-Phong specular. to_camera
-    // points from the surface to the camera. Neither vector needs unit length.
-    // sunlit is the share of direct sunlight that is not blocked, 0 to 1.
-    inline uint32_t get_colour(const vector2 &uv, vector3 normal, const vector3 &to_camera,
+    // Colour of one surface point as packed ARGB8888. to_camera points from the
+    // surface to the camera. Neither vector needs unit length. sunlit is the
+    // share of direct sunlight that is not blocked, 0 to 1.
+    inline uint32_t get_colour(const vector2 &uv, const vector3 &normal, const vector3 &to_camera,
                                float sunlit = 1.0f) const
     {
+        const Vec3x4 n = {splat(normal.getX()), splat(normal.getY()), splat(normal.getZ())};
+        const Vec3x4 v = {splat(to_camera.getX()), splat(to_camera.getY()), splat(to_camera.getZ())};
+        const int4 first_lane = {-1, 0, 0, 0};
+        return static_cast<uint32_t>(
+            get_colour4(splat(uv.getX()), splat(uv.getY()), n, v, splat(sunlit), first_lane)[0]);
+    }
+
+    // As get_colour, for four points. Only lanes set in active are meaningful.
+    // Hemisphere ambient, Lambert diffuse and Blinn-Phong specular.
+    inline int4 get_colour4(float4 u, float4 v, Vec3x4 normal, const Vec3x4 &to_camera,
+                            float4 sunlit, int4 active) const
+    {
         normal = normal.normalize();
-        const vector3 albedo = has_texture ? texture->get_color(uv.getX(), uv.getY()) : base_color;
+
+        Vec3x4 albedo = {splat(base_color.getX()), splat(base_color.getY()), splat(base_color.getZ())};
+        if (has_texture)
+        {
+            // Each lane reads its own texel. Inactive lanes may hold anything, so
+            // they must not be used as an index.
+            u = select(active, u, splat(0));
+            v = select(active, v, splat(0));
+            u = max4(splat(0), min4(u, splat(1)));
+            v = max4(splat(0), min4(v, splat(1)));
+            const int4 x = to_int4(u * static_cast<float>(texture->width - 1));
+            const int4 y = to_int4(v * static_cast<float>(texture->height - 1));
+            for (int i = 0; i < 4; ++i)
+            {
+                if (!active[i])
+                    continue;
+                const vector3 &texel = texture->pixels[y[i] * texture->width + x[i]];
+                albedo.x[i] = texel.getX();
+                albedo.y[i] = texel.getY();
+                albedo.z[i] = texel.getZ();
+            }
+        }
 
         // Light adds up linearly but colours are stored gamma encoded, so
         // decode, light, then encode. Squaring approximates the sRGB curve.
-        const float r = albedo.getX() * albedo.getX() / (255.0f * 255.0f);
-        const float g = albedo.getY() * albedo.getY() / (255.0f * 255.0f);
-        const float b = albedo.getZ() * albedo.getZ() / (255.0f * 255.0f);
+        const float4 r = albedo.x * albedo.x / (255.0f * 255.0f);
+        const float4 g = albedo.y * albedo.y / (255.0f * 255.0f);
+        const float4 b = albedo.z * albedo.z / (255.0f * 255.0f);
 
         // Ambient: bluish light from the sky above, warm bounce from below
         const vector3 ground(0.16f, 0.13f, 0.10f);
         const vector3 sky(0.30f, 0.37f, 0.48f);
-        const vector3 ambient = ground.lerp(sky, normal.getY() * 0.5f + 0.5f);
+        const float4 up = normal.y * 0.5f + 0.5f;
 
         const vector3 sun(1.0f, 0.93f, 0.82f);
-        const float diffuse = std::max(0.0f, normal.dot(directional_light)) * sunlit;
-        const vector3 light = ambient + sun * diffuse;
+        const Vec3x4 to_sun = {splat(directional_light.getX()), splat(directional_light.getY()),
+                               splat(directional_light.getZ())};
+        const float4 diffuse = max4(splat(0), normal.dot(to_sun)) * sunlit;
+
+        const float4 light_r = ground.getX() + (sky.getX() - ground.getX()) * up + sun.getX() * diffuse;
+        const float4 light_g = ground.getY() + (sky.getY() - ground.getY()) * up + sun.getY() * diffuse;
+        const float4 light_b = ground.getZ() + (sky.getZ() - ground.getZ()) * up + sun.getZ() * diffuse;
 
         // No highlight on surfaces that face away from the sun
-        float highlight = 0.0f;
-        if (diffuse > 0.0f && specular > 0.0f)
+        float4 highlight = splat(0);
+        const int4 shiny = (diffuse > 0.0f) & active;
+        if (specular > 0.0f && any(shiny))
         {
-            const vector3 halfway = (directional_light + to_camera.normalize()).normalize();
-            highlight = sunlit * specular * power(std::max(0.0f, normal.dot(halfway)), shininess);
+            const Vec3x4 view = to_camera.normalize();
+            const Vec3x4 halfway =
+                Vec3x4{to_sun.x + view.x, to_sun.y + view.y, to_sun.z + view.z}.normalize();
+            float4 base = max4(splat(0), normal.dot(halfway));
+            float4 powered = splat(1);
+            for (int exponent = shininess; exponent > 0; exponent /= 2)
+            {
+                if (exponent % 2)
+                    powered *= base;
+                base *= base;
+            }
+            highlight = select(shiny, sunlit * specular * powered, splat(0));
         }
 
-        auto encode = [](float linear) {
-            return static_cast<uint32_t>(std::sqrt(clamp(linear, 0.0f, 1.0f)) * 255.0f + 0.5f);
+        auto encode = [](float4 linear) {
+            return to_int4(sqrt4(max4(splat(0), min4(linear, splat(1)))) * 255.0f + 0.5f);
         };
-        const uint32_t red = encode(r * light.getX() + sun.getX() * highlight);
-        const uint32_t green = encode(g * light.getY() + sun.getY() * highlight);
-        const uint32_t blue = encode(b * light.getZ() + sun.getZ() * highlight);
+        const int4 red = encode(r * light_r + sun.getX() * highlight);
+        const int4 green = encode(g * light_g + sun.getY() * highlight);
+        const int4 blue = encode(b * light_b + sun.getZ() * highlight);
 
         // Return packed ARGB8888
-        return (255u << 24) | (red << 16) | (green << 8) | blue;
+        const int4 alpha = to_int4(splat(0)) + static_cast<int32_t>(0xFF000000u);
+        return alpha | (red << 16) | (green << 8) | blue;
     }
 };
 

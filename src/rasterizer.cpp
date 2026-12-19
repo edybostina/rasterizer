@@ -25,6 +25,20 @@ inline float edge_function(const vector2 &a, const vector2 &b,
 
 namespace {
 
+// One attribute at four pixels, from its values at the three corners and each
+// corner's weight (barycentric coordinate times 1/z)
+float4 blend(float a, float b, float c, float4 wa, float4 wb, float4 wc,
+             float4 z) {
+  return (a * wa + b * wb + c * wc) * z;
+}
+
+Vec3x4 blend(const vector3 &a, const vector3 &b, const vector3 &c, float4 wa,
+             float4 wb, float4 wc, float4 z) {
+  return {blend(a.getX(), b.getX(), c.getX(), wa, wb, wc, z),
+          blend(a.getY(), b.getY(), c.getY(), wa, wb, wc, z),
+          blend(a.getZ(), b.getZ(), c.getZ(), wa, wb, wc, z)};
+}
+
 // One directed triangle edge, evaluated per pixel for the top-left fill rule.
 //
 // Screen y points down and front faces are clockwise on screen, with inside
@@ -58,11 +72,14 @@ struct Edge {
   }
 
   // Same sign convention as edge_function(from, to, point)
-  float at(float px, float py) const {
+  float4 at(float4 px, float py) const {
     return sign * ((px - x) * dy - (py - y) * dx);
   }
 
-  bool covers(float w) const { return w < 0 || (w == 0 && top_left); }
+  int4 covers(float4 w) const {
+    const int4 on_edge = w == 0.0f;
+    return (w < 0.0f) | (top_left ? on_edge : int4{0, 0, 0, 0});
+  }
 };
 
 } // namespace
@@ -121,48 +138,70 @@ void render_tile(const PixelRect &tile,
     for (int y = area_to_test.y0; y < area_to_test.y1; ++y) {
       const float py = y + 0.5f;
       int row_idx = y * image.width;
-      for (int x = area_to_test.x0; x < area_to_test.x1; ++x) {
-        const float px = x + 0.5f;
-        const float w0 = e0.at(px, py);
-        const float w1 = e1.at(px, py);
-        const float w2 = e2.at(px, py);
-        if (e0.covers(w0) && e1.covers(w1) && e2.covers(w2)) {
-          float b0 = w0 * inv_area;
-          float b1 = w1 * inv_area;
-          float b2 = w2 * inv_area;
+      // Four pixels at a time. Lanes past the end of the row are masked off,
+      // and memory is only touched for lanes that are inside the triangle.
+      for (int x = area_to_test.x0; x < area_to_test.x1; x += 4) {
+        const int4 xs = int4{0, 1, 2, 3} + x;
+        const float4 px = to_float4(xs) + 0.5f;
+        const float4 w0 = e0.at(px, py);
+        const float4 w1 = e1.at(px, py);
+        const float4 w2 = e2.at(px, py);
+        int4 mask = (xs < area_to_test.x1) & e0.covers(w0) & e1.covers(w1) &
+                    e2.covers(w2);
+        if (!any(mask))
+          continue;
 
-          float z_inv = v0.inv_z * b0 + v1.inv_z * b1 + v2.inv_z * b2;
-          float z = 1.0f / z_inv;
+        const float4 b0 = w0 * inv_area;
+        const float4 b1 = w1 * inv_area;
+        const float4 b2 = w2 * inv_area;
+        const float4 z_inv = v0.inv_z * b0 + v1.inv_z * b1 + v2.inv_z * b2;
+        const float4 z = 1.0f / select(mask, z_inv, splat(1));
 
-          int pixel_idx = row_idx + x;
-          if (z < image.depth[pixel_idx]) {
-            image.depth[pixel_idx] = z;
+        const int pixel_idx = row_idx + x;
+        for (int i = 0; i < 4; ++i) {
+          if (!mask[i])
+            continue;
+          if (z[i] < image.depth[pixel_idx + i])
+            image.depth[pixel_idx + i] = z[i];
+          else
+            mask[i] = 0;
+        }
+        if (!any(mask))
+          continue;
 
-            vector2 uv = (v0.uv * (v0.inv_z * b0) + v1.uv * (v1.inv_z * b1) +
-                          v2.uv * (v2.inv_z * b2)) *
-                         z;
-            vector3 normal =
-                (v0.normal * (v0.inv_z * b0) + v1.normal * (v1.inv_z * b1) +
-                 v2.normal * (v2.inv_z * b2)) *
-                z;
+        const float4 wa = v0.inv_z * b0;
+        const float4 wb = v1.inv_z * b1;
+        const float4 wc = v2.inv_z * b2;
+        const float4 u = blend(v0.uv.getX(), v1.uv.getX(), v2.uv.getX(), wa,
+                               wb, wc, z);
+        const float4 v = blend(v0.uv.getY(), v1.uv.getY(), v2.uv.getY(), wa,
+                               wb, wc, z);
+        const Vec3x4 normal =
+            blend(v0.normal, v1.normal, v2.normal, wa, wb, wc, z);
+        const Vec3x4 to_camera =
+            blend(v0.to_camera, v1.to_camera, v2.to_camera, wa, wb, wc, z);
 
-            const vector3 to_camera =
-                (v0.to_camera * (v0.inv_z * b0) +
-                 v1.to_camera * (v1.inv_z * b1) +
-                 v2.to_camera * (v2.inv_z * b2)) *
-                z;
-
-            // Surfaces facing away from the sun get none of it anyway
-            float sunlit = 1.0f;
-            const vector3 &sun = triangle.shader->directional_light;
-            if (shadows.map && normal.dot(sun) > 0)
-              sunlit = shadows.map->visibility(
-                  shadows.camera_position - to_camera, normal);
-
-            image.pixels[pixel_idx] =
-                triangle.shader->get_colour(uv, normal, to_camera, sunlit);
+        // Surfaces facing away from the sun get none of it anyway
+        float4 sunlit = splat(1);
+        if (shadows.map) {
+          const vector3 &sun = triangle.shader->directional_light;
+          const Vec3x4 to_sun = {splat(sun.getX()), splat(sun.getY()),
+                                 splat(sun.getZ())};
+          const int4 facing = mask & (normal.dot(to_sun) > 0.0f);
+          if (any(facing)) {
+            const vector3 &eye = shadows.camera_position;
+            const Vec3x4 world = {eye.getX() - to_camera.x,
+                                  eye.getY() - to_camera.y,
+                                  eye.getZ() - to_camera.z};
+            sunlit = shadows.map->visibility4(world, normal, facing);
           }
         }
+
+        const int4 colour = triangle.shader->get_colour4(u, v, normal,
+                                                         to_camera, sunlit, mask);
+        for (int i = 0; i < 4; ++i)
+          if (mask[i])
+            image.pixels[pixel_idx + i] = static_cast<uint32_t>(colour[i]);
       }
     }
   }
