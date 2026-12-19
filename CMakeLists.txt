@@ -106,6 +106,17 @@ message(STATUS "  Libraries: ${SDL2_LIBRARIES}")
 
 find_package(Threads REQUIRED)
 
+# JSON parser for the scene files
+include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+)
+FetchContent_MakeAvailable(json)
+
 # Renderer library: no SDL, so that tests and tools can link it on its own
 add_library(rasterizer_core STATIC
     src/math.cpp
@@ -114,9 +125,11 @@ add_library(rasterizer_core STATIC
     src/util.cpp
     src/rasterizer.cpp
     src/thread_pool.cpp
+    src/scene_loader.cpp
 )
 target_include_directories(rasterizer_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(rasterizer_core PUBLIC Threads::Threads)
+target_link_libraries(rasterizer_core PRIVATE nlohmann_json::nlohmann_json)
 if(UNIX AND NOT APPLE)
     target_link_libraries(rasterizer_core PUBLIC m)
 endif()
@@ -143,6 +156,7 @@ if(BUILD_TESTING)
         tests/test_projection.cpp
         tests/test_thread_pool.cpp
         tests/test_assets.cpp
+        tests/test_scene.cpp
     )
     target_link_libraries(unit_tests PRIVATE rasterizer_core)
     add_test(NAME unit_tests COMMAND unit_tests
@@ -175,6 +189,7 @@ install(TARGETS app
 # Copy resources to build directory (optional)
 file(COPY ${CMAKE_SOURCE_DIR}/objects DESTINATION ${CMAKE_BINARY_DIR})
 file(COPY ${CMAKE_SOURCE_DIR}/textures DESTINATION ${CMAKE_BINARY_DIR})
+file(COPY ${CMAKE_SOURCE_DIR}/scenes DESTINATION ${CMAKE_BINARY_DIR})
 
 # Print build information
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")

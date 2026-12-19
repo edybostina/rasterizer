@@ -1,0 +1,10 @@
+{
+  "camera": { "fov": 60, "position": [0, 2, -2] },
+  "models": [
+    {
+      "mesh": "objects/floor.obj",
+      "texture": "textures/riciu.bmp",
+      "grid": { "columns": 10, "rows": 10, "spacing": 10 }
+    }
+  ]
+}

@@ -5,6 +5,7 @@
 //
 // Run from the repo root, so that objects/ and textures/ resolve.
 #include "rasterizer.hpp"
+#include "scene_loader.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -19,7 +20,7 @@ const int channel_tolerance = 8;
 const double max_differing_percent = 0.1;
 
 Image render() {
-  Scene scene = create_main_scene();
+  Scene scene = load_scene("scenes/main.json");
   // Set here, so that moving the app's starting view does not affect the test
   scene.camera = Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2)));
   Image image(width, height);

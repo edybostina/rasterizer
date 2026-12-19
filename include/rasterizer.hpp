@@ -67,9 +67,6 @@ ClipVertex lerp_clip_vertex(const ClipVertex &v1, const ClipVertex &v2, float t)
 void process_model(const Model &model, const Camera &cam, int width, int height,
                    ModelData &out);
 
-Scene create_main_scene();
-Scene create_rotation_scene();
-Scene create_tile_scene();
 
 // Time spent in each stage of render_frame, in milliseconds
 struct FrameTimes {

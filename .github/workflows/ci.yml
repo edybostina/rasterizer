@@ -57,7 +57,7 @@ jobs:
 
       - name: Check headless output is deterministic
         run: |
-          for scene in main rotation tile; do
+          for scene in scenes/*.json; do
             ./build/bin/app --headless --out a.bmp --scene "$scene" --width 641 --height 359
             for run in 1 2 3 4 5; do
               ./build/bin/app --headless --out b.bmp --scene "$scene" --width 641 --height 359

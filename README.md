@@ -19,6 +19,7 @@ essing**: Efficient rendering using multiple threads.
 ## Requirements
 - C++17 or later
 - CMake 3.15 or later
+- A network connection for the first configure, which downloads [nlohmann/json](https://github.com/nlohmann/json)
 - SDL2 library
 
 ## Installation
@@ -68,25 +69,37 @@ Time the renderer over N frames with a fixed camera, without a window:
 ./build/bin/app --bench 200
 ```
 
-All modes accept `--scene main|rotation|tile`, `--width N` and `--height N`. The default size is 1920x1080. Without `--scene`, the window shows `tile`, and headless and benchmark runs use `main`:
+All modes accept `--scene <file.json>`, `--width N` and `--height N`. The default size is 1920x1080. Without `--scene`, the window shows `scenes/tile.json`, and headless and benchmark runs use `scenes/main.json`:
 ```bash
-./build/bin/app --headless --out small.bmp --scene tile --width 640 --height 360
+./build/bin/app --headless --out small.bmp --scene scenes/tile.json --width 640 --height 360
 ```
+
+## Scene files
+A scene is a JSON file with a list of models and an optional camera. Paths are relative to the directory you run from. Angles are in degrees, and `rotation` is `[yaw, pitch, roll]`.
+```json
+{
+  "camera": { "fov": 60, "position": [0, 2, -2], "rotation": [0, 0, 0] },
+  "models": [
+    { "mesh": "objects/dragon.obj", "color": [80, 255, 200], "position": [0, 0, 7], "spin": true },
+    { "mesh": "objects/floor.obj", "texture": "textures/tile.bmp",
+      "grid": { "columns": 3, "rows": 3, "spacing": 10 } }
+  ]
+}
+```
+Only `mesh` is required for a model. `texture`, `color` (used without a texture), `position`, `rotation` and `scale` are optional. `spin` turns one model in the window. `grid` repeats a model on the ground plane, centred on its position.
 
 ## File Structure
 - **`include/`**: Contains header files for core functionality.
 - **`src/`**: Source files, including the entry point (`main.cpp`).
 - **`build/`**: CMake build output; the binary is in `build/bin/`.
+- **`scenes/`**: Scene files.
 - **`objects/`**: Example `.obj` files for rendering.
 - **`textures/`**: Texture files for models.
 
-## Example Scene
-The default scene includes:
-- A cube with grass block texture.
-- A fox model.
-- A floor with tile texture.
-- Trees.
-- A guy with a hat (Dave).
+## Example Scenes
+- `scenes/main.json`: a dragon, a textured cube, a fox, Dave (a guy with a hat), trees and a floor.
+- `scenes/rotation.json`: the dragon on its own.
+- `scenes/tile.json`: a 10x10 grid of floor tiles.
 
 ## License
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

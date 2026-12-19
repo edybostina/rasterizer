@@ -120,7 +120,9 @@ Model load_object(AssetCache &cache, const std::string &obj,
                   const std::string &texture_filename, vector3 base_color) {
   auto mesh = cache.mesh(obj);
   auto shader = std::make_shared<Shader>(cache.texture(texture_filename));
-  shader->has_texture = mesh->has_texture_coords;
+  // Sampling needs both a texture and coordinates, otherwise the colour is used
+  shader->has_texture =
+      texture_filename != "_no_texture" && mesh->has_texture_coords;
   shader->base_color = base_color;
   return Model(std::move(mesh), Transform(), std::move(shader));
 }
