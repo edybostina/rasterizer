@@ -146,7 +146,10 @@ public:
     bool insideTriangle(vector2 a, vector2 b, vector2 c, vector3 &weights);
 };
 
-float clamp(float value, float min, float max);
+// Defined here so that it can be inlined: shading calls it for every pixel
+inline float clamp(float value, float min, float max) {
+  return std::max(min, std::min(value, max));
+}
 float degrees_to_radians(float degrees);
 vector3 get_random_colour();
 int get_index(int x, int y, int width);

@@ -155,7 +155,8 @@ void render_tile(const PixelRect &tile,
 
 } // namespace
 
-void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool) {
+void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool,
+                  std::optional<uint32_t> clear_colour) {
   const int TILE_SIZE = 64;
   int tiles_x = (image.width + TILE_SIZE - 1) / TILE_SIZE;
   int tiles_y = (image.height + TILE_SIZE - 1) / TILE_SIZE;
@@ -184,6 +185,8 @@ void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool) {
     int sy = tile_idx / tiles_x * TILE_SIZE;
     const PixelRect tile = {sx, sy, std::min(sx + TILE_SIZE, image.width),
                             std::min(sy + TILE_SIZE, image.height)};
+    if (clear_colour)
+      image.clear(tile.x0, tile.y0, tile.x1, tile.y1, *clear_colour);
     render_tile(tile, bins[tile_idx], image);
   });
 }
@@ -356,19 +359,14 @@ void render_frame(const Scene &scene, Image &image, FrameBuffers &buffers,
   };
 
   const auto start = Clock::now();
-  image.clearDepth();
-  image.clearPixels(SKY_COLOUR);
-  const auto cleared = Clock::now();
-
   buffers.models.resize(scene.models.size());
   for (size_t i = 0; i < scene.models.size(); ++i)
     process_model(scene.models[i], scene.camera, image.width, image.height,
                   buffers.models[i]);
   const auto processed = Clock::now();
 
-  render_tiles(buffers, image, pool);
+  render_tiles(buffers, image, pool, SKY_COLOUR);
 
   if (times)
-    *times = {ms(start, cleared), ms(cleared, processed),
-              ms(processed, Clock::now())};
+    *times = {ms(start, processed), ms(processed, Clock::now())};
 }

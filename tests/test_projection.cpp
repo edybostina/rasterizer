@@ -185,3 +185,18 @@ TEST_CASE("tile binning finds every tile a triangle touches") {
   CHECK(covered({10, -50}, {50, -50}, {50, -10}) == 0);
   CHECK(covered({10, 160}, {50, 160}, {50, 200}) == 0);
 }
+
+TEST_CASE("render_frame clears everything left from the previous frame") {
+  ThreadPool pool(3);
+  FrameBuffers buffers;
+  Image image(200, 150);
+  std::fill(image.pixels.begin(), image.pixels.end(), 0x12345678u);
+  std::fill(image.depth.begin(), image.depth.end(), 0.0f);
+
+  render_frame(Scene(), image, buffers, pool); // nothing but the sky
+
+  for (size_t i = 0; i < image.pixels.size(); ++i) {
+    REQUIRE(image.pixels[i] == SKY_COLOUR);
+    REQUIRE(image.depth[i] == std::numeric_limits<float>::max());
+  }
+}

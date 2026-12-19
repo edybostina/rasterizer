@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -45,8 +46,10 @@ struct FrameBuffers {
 vector3 world_to_screen(const vector3 &point, const Transform &transform, const Camera &cam,
                         int width, int height);
 
-// Draws buffers.models into the image
-void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool);
+// Draws buffers.models into the image. If a clear colour is given, each tile is
+// first reset to it, on the thread that goes on to draw the tile.
+void render_tiles(FrameBuffers &buffers, Image &image, ThreadPool &pool,
+                  std::optional<uint32_t> clear_colour = std::nullopt);
 
 vector3 vertex_to_view(const vector3 &p, const Transform &transform, const Camera &cam);
 vector3 view_to_world(const vector3 &p_view, const Camera &cam);
@@ -70,9 +73,8 @@ Scene create_tile_scene();
 
 // Time spent in each stage of render_frame, in milliseconds
 struct FrameTimes {
-  double clear = 0;
   double process = 0; // process_model, over all models
-  double render = 0;  // render_tiles
+  double render = 0;  // render_tiles, which also clears the image
 };
 
 // Clears the image and draws the scene into it. If times is given, it is

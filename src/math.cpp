@@ -29,10 +29,6 @@ bool vector2::insideTriangle(vector2 a, vector2 b, vector2 c,
   return is_inside;
 }
 
-float clamp(float value, float min, float max) {
-  return std::max(min, std::min(value, max));
-}
-
 float degrees_to_radians(float degrees) { return degrees * (pi / 180.0f); }
 
 vector3 get_random_colour() {

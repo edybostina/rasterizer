@@ -24,14 +24,16 @@ public:
         depth.resize(width * height, std::numeric_limits<float>::max());
     }
 
-    inline void clearPixels(uint32_t color = 0)
+    // Resets colour and depth in the pixels [x0, x1) x [y0, y1)
+    inline void clear(int x0, int y0, int x1, int y1, uint32_t color)
     {
-        std::fill(pixels.begin(), pixels.end(), color);
-    }
-
-    inline void clearDepth(float val = std::numeric_limits<float>::max())
-    {
-        std::fill(depth.begin(), depth.end(), val);
+        for (int y = y0; y < y1; ++y)
+        {
+            const int row = y * width;
+            std::fill(pixels.begin() + row + x0, pixels.begin() + row + x1, color);
+            std::fill(depth.begin() + row + x0, depth.begin() + row + x1,
+                      std::numeric_limits<float>::max());
+        }
     }
 };
 
