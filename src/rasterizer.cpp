@@ -268,7 +268,9 @@ Scene create_main_scene() {
   models.push_back(tree_1);
   models.push_back(tree_2);
 
-  return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
+  Scene scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
+  scene.spinning_model = 0; // dragon
+  return scene;
 }
 
 Scene create_rotation_scene() {
@@ -277,7 +279,9 @@ Scene create_rotation_scene() {
       load_object("objects/dragon.obj", "_no_texture", vector3(80, 255, 200));
   dragon.transform = Transform(0, 0, 0, vector3(0, 0, 7));
   models.push_back(dragon);
-  return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
+  Scene scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
+  scene.spinning_model = 0; // dragon
+  return scene;
 }
 
 Scene create_tile_scene() {
@@ -371,7 +375,9 @@ void real_time_render() {
 
     render_tiles(processed_models, image);
 
-    scene.models[0].transform.rotate(degrees_to_radians(1.0f), 0, 0);
+    if (scene.spinning_model >= 0)
+      scene.models[scene.spinning_model].transform.rotate(
+          degrees_to_radians(1.0f), 0, 0);
 
     SDL_UpdateTexture(texture, nullptr, image.pixels.data(),
                       WIDTH * sizeof(uint32_t));

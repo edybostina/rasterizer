@@ -192,6 +192,7 @@ class Scene
 public:
     std::vector<Model> models;
     Camera camera;
+    int spinning_model = -1; // index of the model to rotate each frame, -1 for none
 
     Scene(const std::vector<Model> &models = {},
           const Camera &camera = Camera())

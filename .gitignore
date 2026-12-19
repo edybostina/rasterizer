@@ -3,6 +3,7 @@
 
 # CMake build artifacts
 build/
+compile_commands.json
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
