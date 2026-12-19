@@ -143,3 +143,41 @@ TEST_CASE("neighbours get bit-identical vertices on a clipped shared edge") {
         ++matches;
   CHECK(matches >= 1);
 }
+
+namespace {
+
+// Draws one triangle, given in screen coordinates, over several tiles and
+// returns the number of pixels it covered
+int covered(vector2 a, vector2 b, vector2 c) {
+  ModelData model;
+  model.shader = std::make_shared<Shader>();
+  for (const vector2 &p : {a, b, c})
+    model.vertices.push_back({vector3(p.getX(), p.getY(), 1), vector3(0, 1, 0),
+                              vector2(0, 0), 1.0f});
+  std::vector<ModelData> models{model};
+  Image image(200, 150); // not a whole number of tiles
+  ThreadPool pool(2);
+  render_tiles(models, image, pool);
+  int count = 0;
+  for (uint32_t pixel : image.pixels)
+    count += pixel != 0;
+  return count;
+}
+
+} // namespace
+
+TEST_CASE("tile binning finds every tile a triangle touches") {
+  // far larger than the screen, including coordinates that do not fit an int
+  CHECK(covered({-500, -500}, {1000, -500}, {-500, 1000}) == 200 * 150);
+  CHECK(covered({-1e12f, -1e12f}, {3e12f, -1e12f}, {-1e12f, 3e12f}) ==
+        200 * 150);
+  // the rectangle halves on either side of a tile boundary
+  CHECK(covered({60, 60}, {68, 60}, {68, 68}) +
+            covered({60, 60}, {68, 68}, {60, 68}) ==
+        64);
+  // entirely off each side of the screen
+  CHECK(covered({-50, 10}, {-10, 10}, {-10, 50}) == 0);
+  CHECK(covered({210, 10}, {250, 10}, {250, 50}) == 0);
+  CHECK(covered({10, -50}, {50, -50}, {50, -10}) == 0);
+  CHECK(covered({10, 160}, {50, 160}, {50, 200}) == 0);
+}

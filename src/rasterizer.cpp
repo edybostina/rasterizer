@@ -67,77 +67,91 @@ struct Edge {
 
 } // namespace
 
-void render_tile(int start_x, int start_y, int end_x, int end_y,
-                 std::vector<ModelData> &models, Image &image) {
-  for (auto &model : models) {
-    auto &vertices = model.vertices;
-    for (size_t i = 0; i < vertices.size(); i += 3) {
-      const RenderVertex &v0 = vertices[i];
-      const RenderVertex &v1 = vertices[i + 1];
-      const RenderVertex &v2 = vertices[i + 2];
+namespace {
 
-      // Bounding box of triangle
-      float min_x = std::min(
-          {v0.screen_pos.getX(), v1.screen_pos.getX(), v2.screen_pos.getX()});
-      float max_x = std::max(
-          {v0.screen_pos.getX(), v1.screen_pos.getX(), v2.screen_pos.getX()});
-      float min_y = std::min(
-          {v0.screen_pos.getY(), v1.screen_pos.getY(), v2.screen_pos.getY()});
-      float max_y = std::max(
-          {v0.screen_pos.getY(), v1.screen_pos.getY(), v2.screen_pos.getY()});
+// A triangle that may touch a tile
+struct TriangleRef {
+  const RenderVertex *vertices; // the first of its three
+  const Shader *shader;
+};
 
-      // Intersection with tile
-      int tri_start_x = std::max(start_x, (int)floorf(min_x));
-      int tri_end_x = std::min(end_x, (int)ceilf(max_x));
-      int tri_start_y = std::max(start_y, (int)floorf(min_y));
-      int tri_end_y = std::min(end_y, (int)ceilf(max_y));
+// Pixels [x0, x1) x [y0, y1); empty if x0 >= x1 or y0 >= y1
+struct PixelRect {
+  int x0, y0, x1, y1;
+  bool empty() const { return x0 >= x1 || y0 >= y1; }
+};
 
-      if (tri_start_x >= tri_end_x || tri_start_y >= tri_end_y)
-        continue;
+// The part of the triangle's bounding box that lies inside `limit`
+PixelRect bounds_within(const RenderVertex *v, const PixelRect &limit) {
+  const auto x = std::minmax({v[0].screen_pos.getX(), v[1].screen_pos.getX(),
+                              v[2].screen_pos.getX()});
+  const auto y = std::minmax({v[0].screen_pos.getY(), v[1].screen_pos.getY(),
+                              v[2].screen_pos.getY()});
+  // Clamped while still a float: converting a huge value to int is undefined.
+  // The casts then drop nothing, the values being whole and within the limit.
+  auto clamped = [](float value, int low, int high) {
+    return static_cast<int>(clamp(value, static_cast<float>(low),
+                                  static_cast<float>(high)));
+  };
+  return {clamped(floorf(x.first), limit.x0, limit.x1),
+          clamped(floorf(y.first), limit.y0, limit.y1),
+          clamped(ceilf(x.second), limit.x0, limit.x1),
+          clamped(ceilf(y.second), limit.y0, limit.y1)};
+}
 
-      vector2 p0(v0.screen_pos.getX(), v0.screen_pos.getY());
-      vector2 p1(v1.screen_pos.getX(), v1.screen_pos.getY());
-      vector2 p2(v2.screen_pos.getX(), v2.screen_pos.getY());
+void render_tile(const PixelRect &tile,
+                 const std::vector<TriangleRef> &triangles, Image &image) {
+  for (const TriangleRef &triangle : triangles) {
+    const RenderVertex &v0 = triangle.vertices[0];
+    const RenderVertex &v1 = triangle.vertices[1];
+    const RenderVertex &v2 = triangle.vertices[2];
 
-      float area = edge_function(p0, p1, p2);
-      if (area >= 0)
-        continue; // Cull backfaces (counter-clockwise on screen) and slivers
-      float inv_area = 1.0f / area;
+    const PixelRect area_to_test = bounds_within(triangle.vertices, tile);
+    if (area_to_test.empty())
+      continue;
 
-      const Edge e0(p1, p2);
-      const Edge e1(p2, p0);
-      const Edge e2(p0, p1);
+    vector2 p0(v0.screen_pos.getX(), v0.screen_pos.getY());
+    vector2 p1(v1.screen_pos.getX(), v1.screen_pos.getY());
+    vector2 p2(v2.screen_pos.getX(), v2.screen_pos.getY());
 
-      for (int y = tri_start_y; y < tri_end_y; ++y) {
-        const float py = y + 0.5f;
-        int row_idx = y * image.width;
-        for (int x = tri_start_x; x < tri_end_x; ++x) {
-          const float px = x + 0.5f;
-          const float w0 = e0.at(px, py);
-          const float w1 = e1.at(px, py);
-          const float w2 = e2.at(px, py);
-          if (e0.covers(w0) && e1.covers(w1) && e2.covers(w2)) {
-            float b0 = w0 * inv_area;
-            float b1 = w1 * inv_area;
-            float b2 = w2 * inv_area;
+    float area = edge_function(p0, p1, p2);
+    if (area >= 0)
+      continue; // Cull backfaces (counter-clockwise on screen) and slivers
+    float inv_area = 1.0f / area;
 
-            float z_inv = v0.inv_z * b0 + v1.inv_z * b1 + v2.inv_z * b2;
-            float z = 1.0f / z_inv;
+    const Edge e0(p1, p2);
+    const Edge e1(p2, p0);
+    const Edge e2(p0, p1);
 
-            int pixel_idx = row_idx + x;
-            if (z < image.depth[pixel_idx]) {
-              image.depth[pixel_idx] = z;
+    for (int y = area_to_test.y0; y < area_to_test.y1; ++y) {
+      const float py = y + 0.5f;
+      int row_idx = y * image.width;
+      for (int x = area_to_test.x0; x < area_to_test.x1; ++x) {
+        const float px = x + 0.5f;
+        const float w0 = e0.at(px, py);
+        const float w1 = e1.at(px, py);
+        const float w2 = e2.at(px, py);
+        if (e0.covers(w0) && e1.covers(w1) && e2.covers(w2)) {
+          float b0 = w0 * inv_area;
+          float b1 = w1 * inv_area;
+          float b2 = w2 * inv_area;
 
-              vector2 uv = (v0.uv * (v0.inv_z * b0) + v1.uv * (v1.inv_z * b1) +
-                            v2.uv * (v2.inv_z * b2)) *
-                           z;
-              vector3 normal =
-                  (v0.normal * (v0.inv_z * b0) + v1.normal * (v1.inv_z * b1) +
-                   v2.normal * (v2.inv_z * b2)) *
-                  z;
+          float z_inv = v0.inv_z * b0 + v1.inv_z * b1 + v2.inv_z * b2;
+          float z = 1.0f / z_inv;
 
-              image.pixels[pixel_idx] = model.shader->get_colour(uv, normal);
-            }
+          int pixel_idx = row_idx + x;
+          if (z < image.depth[pixel_idx]) {
+            image.depth[pixel_idx] = z;
+
+            vector2 uv = (v0.uv * (v0.inv_z * b0) + v1.uv * (v1.inv_z * b1) +
+                          v2.uv * (v2.inv_z * b2)) *
+                         z;
+            vector3 normal =
+                (v0.normal * (v0.inv_z * b0) + v1.normal * (v1.inv_z * b1) +
+                 v2.normal * (v2.inv_z * b2)) *
+                z;
+
+            image.pixels[pixel_idx] = triangle.shader->get_colour(uv, normal);
           }
         }
       }
@@ -145,20 +159,36 @@ void render_tile(int start_x, int start_y, int end_x, int end_y,
   }
 }
 
+} // namespace
+
 void render_tiles(std::vector<ModelData> &models, Image &image,
                   ThreadPool &pool) {
   const int TILE_SIZE = 64;
   int tiles_x = (image.width + TILE_SIZE - 1) / TILE_SIZE;
   int tiles_y = (image.height + TILE_SIZE - 1) / TILE_SIZE;
+  const PixelRect screen = {0, 0, image.width, image.height};
+
+  // Hand each tile only the triangles whose bounding box overlaps it, in
+  // submission order, so that depth ties resolve the same way every time
+  std::vector<std::vector<TriangleRef>> bins(tiles_x * tiles_y);
+  for (const ModelData &model : models) {
+    for (size_t i = 0; i + 2 < model.vertices.size(); i += 3) {
+      const TriangleRef triangle = {&model.vertices[i], model.shader.get()};
+      const PixelRect box = bounds_within(triangle.vertices, screen);
+      if (box.empty())
+        continue;
+      for (int ty = box.y0 / TILE_SIZE; ty <= (box.y1 - 1) / TILE_SIZE; ++ty)
+        for (int tx = box.x0 / TILE_SIZE; tx <= (box.x1 - 1) / TILE_SIZE; ++tx)
+          bins[ty * tiles_x + tx].push_back(triangle);
+    }
+  }
 
   pool.parallel_for(tiles_x * tiles_y, [&](int tile_idx) {
-    int tx = tile_idx % tiles_x;
-    int ty = tile_idx / tiles_x;
-    int sx = tx * TILE_SIZE;
-    int sy = ty * TILE_SIZE;
-    int ex = std::min(sx + TILE_SIZE, image.width);
-    int ey = std::min(sy + TILE_SIZE, image.height);
-    render_tile(sx, sy, ex, ey, models, image);
+    int sx = tile_idx % tiles_x * TILE_SIZE;
+    int sy = tile_idx / tiles_x * TILE_SIZE;
+    const PixelRect tile = {sx, sy, std::min(sx + TILE_SIZE, image.width),
+                            std::min(sy + TILE_SIZE, image.height)};
+    render_tile(tile, bins[tile_idx], image);
   });
 }
 
