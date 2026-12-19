@@ -10,7 +10,9 @@ const float spin_speed = 60.0f;         // degrees per second
 const float mouse_sensitivity = 0.001f; // radians per count of mouse motion
 // Longest time step, so that a stall does not turn into a huge jump
 const float max_frame_time = 0.1f; // seconds
-const int NUM_THREADS = std::thread::hardware_concurrency();
+// hardware_concurrency() returns 0 if unknown, which would render nothing
+const int NUM_THREADS =
+    static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
 
 vector3 world_to_screen(const vector3 &point, const Transform &transform,
                         const Camera &cam, int width, int height) {
@@ -308,22 +310,62 @@ Scene create_tile_scene() {
   return Scene(models, Camera(60.0f, Transform(0, 0, 0, vector3(0, 2, -2))));
 }
 
-void real_time_render() {
+namespace {
+
+// Calls SDL_Quit on scope exit. Declare it before any other SDL object, so
+// that it is destroyed after all of them.
+struct SdlSession {
+  const bool ok = SDL_Init(SDL_INIT_VIDEO) == 0;
+  SdlSession() = default;
+  SdlSession(const SdlSession &) = delete;
+  SdlSession &operator=(const SdlSession &) = delete;
+  ~SdlSession() { SDL_Quit(); }
+};
+
+struct SdlDeleter {
+  void operator()(SDL_Window *w) const { SDL_DestroyWindow(w); }
+  void operator()(SDL_Renderer *r) const { SDL_DestroyRenderer(r); }
+  void operator()(SDL_Texture *t) const { SDL_DestroyTexture(t); }
+};
+
+template <typename T> using SdlPtr = std::unique_ptr<T, SdlDeleter>;
+
+// Prints what failed along with SDL's reason. Returns false for convenience.
+bool sdl_error(const char *what) {
+  std::cerr << what << " failed: " << SDL_GetError() << '\n';
+  return false;
+}
+
+} // namespace
+
+bool real_time_render() {
   Scene scene = create_tile_scene();
   Image image(WIDTH, HEIGHT);
 
-  if (SDL_Init(SDL_INIT_VIDEO) < 0)
-    return;
+  const SdlSession sdl;
+  if (!sdl.ok)
+    return sdl_error("SDL_Init");
 
-  SDL_Window *window =
+  const SdlPtr<SDL_Window> window(
       SDL_CreateWindow("Renderer", SDL_WINDOWPOS_CENTERED,
-                       SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, 0);
-  SDL_Renderer *renderer =
-      SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
-  SDL_Texture *texture =
-      SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
-                        SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT);
-  SDL_SetRelativeMouseMode(SDL_TRUE);
+                       SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, 0));
+  if (!window)
+    return sdl_error("SDL_CreateWindow");
+
+  const SdlPtr<SDL_Renderer> renderer(
+      SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED));
+  if (!renderer)
+    return sdl_error("SDL_CreateRenderer");
+
+  const SdlPtr<SDL_Texture> texture(
+      SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_ARGB8888,
+                        SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT));
+  if (!texture)
+    return sdl_error("SDL_CreateTexture");
+
+  // Not fatal: everything but mouse look still works without it
+  if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0)
+    sdl_error("SDL_SetRelativeMouseMode");
 
   bool running = true;
   SDL_Event e;
@@ -392,15 +434,15 @@ void real_time_render() {
       scene.models[scene.spinning_model].transform.rotate(
           degrees_to_radians(spin_speed * delta_time), 0, 0);
 
-    SDL_UpdateTexture(texture, nullptr, image.pixels.data(),
-                      WIDTH * sizeof(uint32_t));
-    SDL_RenderClear(renderer);
-    SDL_RenderCopy(renderer, texture, nullptr, nullptr);
-    SDL_RenderPresent(renderer);
+    if (SDL_UpdateTexture(texture.get(), nullptr, image.pixels.data(),
+                          WIDTH * sizeof(uint32_t)) != 0)
+      return sdl_error("SDL_UpdateTexture");
+    if (SDL_RenderClear(renderer.get()) != 0)
+      return sdl_error("SDL_RenderClear");
+    if (SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr) != 0)
+      return sdl_error("SDL_RenderCopy");
+    SDL_RenderPresent(renderer.get());
   }
 
-  SDL_DestroyTexture(texture);
-  SDL_DestroyRenderer(renderer);
-  SDL_DestroyWindow(window);
-  SDL_Quit();
+  return true;
 }

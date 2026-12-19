@@ -55,4 +55,5 @@ Scene create_main_scene();
 Scene create_rotation_scene();
 Scene create_tile_scene();
 
-void real_time_render();
+// Returns false, after printing the reason, if SDL fails
+bool real_time_render();

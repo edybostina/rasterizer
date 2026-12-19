@@ -68,13 +68,12 @@ void write_image_to_file(const Image &image, const std::string &filename)
     }
 
     FILE *file = fopen(full_filename.c_str(), "wb");
-    if (file)
-    {
-        fwrite(bmp_data, 1, file_size, file);
-        fclose(file);
-    }
-    else
-    {
+    if (!file)
         throw std::runtime_error("Failed to open file for writing: " + full_filename);
-    }
+
+    const bool written = fwrite(bmp_data, 1, file_size, file) == file_size;
+    // fclose flushes buffered data, so it can fail too
+    const bool closed = fclose(file) == 0;
+    if (!written || !closed)
+        throw std::runtime_error("Failed to write file: " + full_filename);
 }
