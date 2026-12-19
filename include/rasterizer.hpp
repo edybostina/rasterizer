@@ -53,5 +53,6 @@ ModelData process_model(const Model &model, const Camera &cam);
 
 Scene create_main_scene();
 Scene create_rotation_scene();
+Scene create_tile_scene();
 
 void real_time_render();
